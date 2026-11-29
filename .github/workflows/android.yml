@@ -15,11 +15,6 @@ jobs:
     name: Build Android APK
     runs-on: ubuntu-latest
 
-    env:
-      ANDROID_HOME: /usr/local/lib/android/sdk
-      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
-      JAVA_HOME: ${{ env.JAVA_HOME }}
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -30,11 +25,12 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Check Android SDK
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install SDK packages
         run: |
-          echo "Android SDK: $ANDROID_HOME"
-          ls "$ANDROID_HOME"
-          ls "$ANDROID_HOME/platforms"
+          sdkmanager --install "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
       - name: Build GENLOG APK
         run: |
@@ -47,6 +43,7 @@ jobs:
           name: GENLOG-APK
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
 
 
 
