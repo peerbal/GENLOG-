@@ -14,7 +14,6 @@ jobs:
   build:
     name: Build Android APK
     runs-on: ubuntu-latest
-    timeout-minutes: 30
 
     steps:
       - name: Checkout repository
@@ -31,14 +30,14 @@ jobs:
 
       - name: Install Android SDK packages
         run: |
-          yes | sdkmanager --licenses || true
-          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+          yes | sdkmanager --licenses
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Grant execute permission
+      - name: Grant Gradle permission
         run: chmod +x gradlew
 
       - name: Build GENLOG APK
-        run: ./gradlew assembleDebug --no-daemon --stacktrace
+        run: ./gradlew assembleDebug --no-daemon
 
       - name: Upload GENLOG APK
         uses: actions/upload-artifact@v4
@@ -46,6 +45,7 @@ jobs:
           name: GENLOG-APK
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
 
 
 
