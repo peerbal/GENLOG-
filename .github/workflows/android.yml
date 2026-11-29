@@ -1,59 +1,44 @@
 
-name: GENLOG 2.0 APK Builder
+name: Build GENLOG APK
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - main
-  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   build:
-    name: Build GENLOG Android APK
+    name: Build Android APK
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout GENLOG
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Java 17
+      - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Install Android SDK
+      - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Install Android packages
-        run: |
-          sdkmanager "platform-tools"
-          sdkmanager "platforms;android-36"
-          sdkmanager "build-tools;36.0.0"
-
-      - name: Install Gradle 8.9
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
-
-      - name: Check project files
-        run: |
-          test -f settings.gradle.kts
-          test -f build.gradle.kts
-          test -f app/build.gradle.kts
-          test -f app/src/main/AndroidManifest.xml
-          test -f app/src/main/java/com/genlog/pro/MainActivity.kt
 
       - name: Build GENLOG APK
-        run: gradle :app:assembleDebug --no-daemon --stacktrace
+        run: gradle assembleDebug
 
-      - name: Upload APK
+      - name: Upload GENLOG APK
         uses: actions/upload-artifact@v4
         with:
-          name: GENLOG-2.0-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: GENLOG-APK
+          path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
 
