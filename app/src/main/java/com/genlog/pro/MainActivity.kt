@@ -24,13 +24,13 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-private val Dark = Color(0xFF101216)
-private val Panel = Color(0xFF1B2028)
-private val Panel2 = Color(0xFF252C36)
-private val Gold = Color(0xFFE8B85B)
-private val White = Color(0xFFF5F6F8)
-private val Muted = Color(0xFFB0BAC8)
-private val Green = Color(0xFF60D5A0)
+private val Dark = Color(0xFF071019)
+private val Panel = Color(0xFF101F29)
+private val Panel2 = Color(0xFF182E39)
+private val Emerald = Color(0xFF20EF83)
+private val White = Color(0xFFF3F7FA)
+private val Muted = Color(0xFF91A5B2)
+private val Green = Color(0xFF36D9B5)
 
 data class Job(val id: String, val title: String, val customer: String, val equipment: String, val date: String, val status: String, val description: String = "", val parts: String = "")
 
@@ -55,7 +55,7 @@ class MainActivity : ComponentActivity() {
                 prefs.edit().putString("jobs",a.toString()).apply()
                 jobs = next
             }
-            MaterialTheme(colorScheme = darkColorScheme(primary = Gold, background = Dark, surface = Panel)) {
+            MaterialTheme(colorScheme = darkColorScheme(primary = Emerald, background = Dark, surface = Panel)) {
                 Surface(Modifier.fillMaxSize(), color = Dark) {
                     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -107,7 +107,7 @@ class MainActivity : ComponentActivity() {
                                 items(groups.entries.toList(), key = { it.key }) { asset ->
                                     Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
                                         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            Text(asset.key, color = Gold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                                            Text(asset.key, color = Emerald, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                                             Text(asset.value.size.toString() + " service records", color = Muted)
                                             asset.value.forEach { record -> JobCard(record) { page = "jobs" } }
                                         }
@@ -122,7 +122,7 @@ class MainActivity : ComponentActivity() {
                         }
                         NavigationBar(containerColor = Panel, contentColor = White) {
                             listOf(Triple("home", "Home", Icons.Default.Home), Triple("jobs", "Jobs", Icons.Default.Build), Triple("ai", "AI", Icons.Default.Psychology), Triple("assets", "Assets", Icons.Default.Inventory2)).forEach { tab ->
-                                NavigationBarItem(selected = page == tab.first || (page == "new" && tab.first == "jobs"), onClick = { page = tab.first }, icon = { Icon(tab.third, contentDescription = tab.second) }, label = { Text(tab.second) }, colors = NavigationBarItemDefaults.colors(selectedIconColor = Gold, selectedTextColor = Gold, indicatorColor = Panel2, unselectedIconColor = Muted, unselectedTextColor = Muted))
+                                NavigationBarItem(selected = page == tab.first || (page == "new" && tab.first == "jobs"), onClick = { page = tab.first }, icon = { Icon(tab.third, contentDescription = tab.second) }, label = { Text(tab.second) }, colors = NavigationBarItemDefaults.colors(selectedIconColor = Emerald, selectedTextColor = Emerald, indicatorColor = Panel2, unselectedIconColor = Muted, unselectedTextColor = Muted))
                             }
                         }
                     }
@@ -157,7 +157,7 @@ fun BrandHeader() {
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Surface(color = Gold, shape = RoundedCornerShape(13.dp)) {
+        Surface(color = Emerald, shape = RoundedCornerShape(13.dp)) {
             Icon(
                 Icons.Default.Bolt,
                 contentDescription = "GENLOG",
@@ -185,7 +185,7 @@ fun BrandHeader() {
         Surface(color = Panel2, shape = RoundedCornerShape(9.dp)) {
             Text(
                 "PRO",
-                color = Gold,
+                color = Emerald,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.ExtraBold,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
@@ -221,7 +221,7 @@ fun Home(
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(
                     "OPERATIONS / OVERVIEW",
-                    color = Gold,
+                    color = Emerald,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 2.sp
@@ -250,12 +250,12 @@ fun Home(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Surface(
-                            color = Gold.copy(alpha = 0.14f),
+                            color = Emerald.copy(alpha = 0.14f),
                             shape = RoundedCornerShape(8.dp)
                         ) {
                             Text(
                                 "GENLOG PRO",
-                                color = Gold,
+                                color = Emerald,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 letterSpacing = 1.4.sp,
@@ -269,7 +269,7 @@ fun Home(
                         Icon(
                             Icons.Default.Bolt,
                             contentDescription = null,
-                            tint = Gold,
+                            tint = Emerald,
                             modifier = Modifier.size(27.dp)
                         )
                     }
@@ -301,7 +301,7 @@ fun Home(
                         modifier = Modifier.fillMaxWidth().height(53.dp),
                         shape = RoundedCornerShape(13.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = Gold,
+                            containerColor = Emerald,
                             contentColor = Dark
                         )
                     ) {
@@ -438,7 +438,7 @@ fun StatCard(
             Icon(
                 icon,
                 contentDescription = null,
-                tint = Gold,
+                tint = Emerald,
                 modifier = Modifier.size(19.dp)
             )
             Text(
@@ -482,7 +482,7 @@ fun WorkspaceCard(
                 Icon(
                     icon,
                     contentDescription = null,
-                    tint = Gold,
+                    tint = Emerald,
                     modifier = Modifier.padding(13.dp).size(24.dp)
                 )
             }
@@ -504,7 +504,7 @@ fun WorkspaceCard(
 
             Text(
                 number,
-                color = Gold,
+                color = Emerald,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -552,7 +552,7 @@ fun JobCard(job: Job, action: () -> Unit) {
                 Icon(
                     Icons.Default.Build,
                     contentDescription = null,
-                    tint = Gold,
+                    tint = Emerald,
                     modifier = Modifier.size(13.dp)
                 )
                 Spacer(Modifier.width(5.dp))
@@ -572,7 +572,7 @@ fun JobCard(job: Job, action: () -> Unit) {
 fun StatusBadge(status: String) {
     val color = when (status) {
         "Completed" -> Green
-        "In Progress" -> Gold
+        "In Progress" -> Emerald
         else -> Color(0xFF79A9FF)
     }
 
@@ -604,7 +604,7 @@ fun PageHeader(
                     Icon(
                         Icons.Default.ArrowBack,
                         contentDescription = "Back",
-                        tint = Gold
+                        tint = Emerald
                     )
                 }
                 Column {
@@ -633,7 +633,7 @@ fun PageHeader(
             )
             Text(
                 subtitle,
-                color = Gold,
+                color = Emerald,
                 fontSize = 9.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.5.sp
@@ -736,7 +736,7 @@ fun EvidenceCapture(job: Job) {
         else message = "Camera permission denied"
     }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("PHOTO EVIDENCE", color = Gold, fontWeight = FontWeight.Bold)
+        Text("PHOTO EVIDENCE", color = Emerald, fontWeight = FontWeight.Bold)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             stages.forEach { option ->
                 FilterChip(selected = stage == option, onClick = { stage = option }, label = { Text(option) })
@@ -828,7 +828,7 @@ fun NexusChat() {
     var answer by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    Text("NEXUS | TECHNICAL ASSISTANT", color = Gold, fontWeight = FontWeight.Bold)
+    Text("NEXUS | TECHNICAL ASSISTANT", color = Emerald, fontWeight = FontWeight.Bold)
     Text("Describe the equipment, model, symptoms and measurements. Verify technical advice against approved documentation.", color = Muted, fontSize = 12.sp)
     OutlinedTextField(accessToken, { accessToken = it }, label = { Text("NEXUS access token") }, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -887,7 +887,7 @@ fun JobEditor(job: Job, onSave: (Job) -> Unit) {
     var parts by remember(job.id) { mutableStateOf(job.parts) }
     Card(colors = CardDefaults.cardColors(containerColor = Panel2), shape = RoundedCornerShape(18.dp)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("SERVICE WORK PACK", color = Gold, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text("SERVICE WORK PACK", color = Emerald, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             Text("REF " + job.id.take(8).uppercase(), color = Muted, fontSize = 11.sp)
             OutlinedTextField(title, { title = it }, label = { Text("Job title") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(customer, { customer = it }, label = { Text("Customer") }, modifier = Modifier.fillMaxWidth())
@@ -912,12 +912,12 @@ fun JobCosting(job: Job) {
     val total = if (valid) (values[0] ?: 0.0) * (values[1] ?: 0.0) + (values[2] ?: 0.0) + (values[3] ?: 0.0) else 0.0
     Card(colors = CardDefaults.cardColors(containerColor = Panel2)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("JOB COST ESTIMATE", color = Gold, fontWeight = FontWeight.Bold)
+            Text("JOB COST ESTIMATE", color = Emerald, fontWeight = FontWeight.Bold)
             OutlinedTextField(hours, { hours = it }, label = { Text("Labour hours") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(rate, { rate = it }, label = { Text("Hourly rate (ZAR)") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(materials, { materials = it }, label = { Text("Materials (ZAR)") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(travel, { travel = it }, label = { Text("Travel and other costs (ZAR)") }, modifier = Modifier.fillMaxWidth())
-            Text(if (valid && total.isFinite()) "R " + String.format(java.util.Locale.US, "%,.2f", total) else "Enter valid non-negative amounts", color = Gold, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text(if (valid && total.isFinite()) "R " + String.format(java.util.Locale.US, "%,.2f", total) else "Enter valid non-negative amounts", color = Emerald, fontSize = 24.sp, fontWeight = FontWeight.Bold)
             Text("Estimate only • excludes tax unless included in entered costs", color = Muted, fontSize = 11.sp)
             OutlinedButton(enabled = valid && total.isFinite(), onClick = {
                 prefs.edit().putString(job.id + "_hours", hours).putString(job.id + "_rate", rate).putString(job.id + "_materials", materials).putString(job.id + "_travel", travel).apply()
@@ -936,10 +936,10 @@ fun BusinessOverview(jobs: List<Job>) {
     val ratio = if (jobs.isEmpty()) 0f else completed.toFloat() / jobs.size
     Card(colors = CardDefaults.cardColors(containerColor = Panel2), shape = RoundedCornerShape(20.dp)) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("BUSINESS INTELLIGENCE", color = Gold, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text("BUSINESS INTELLIGENCE", color = Emerald, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             Text("R " + String.format(java.util.Locale.US, "%,.2f", estimated), color = White, fontSize = 26.sp, fontWeight = FontWeight.Black)
             Text("Total saved job estimates • not revenue or profit", color = Muted, fontSize = 11.sp)
-            LinearProgressIndicator(progress = { ratio }, modifier = Modifier.fillMaxWidth(), color = Gold, trackColor = Panel)
+            LinearProgressIndicator(progress = { ratio }, modifier = Modifier.fillMaxWidth(), color = Emerald, trackColor = Panel)
             Text("$completed of ${jobs.size} jobs completed", color = Muted)
             Text("${jobs.map { it.equipment.trim() }.filter { it.isNotBlank() }.distinct().size} equipment names recorded", color = Muted)
         }
@@ -957,10 +957,10 @@ fun MaintenanceSchedule(job: Job) {
     val days = date?.let { java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.now(), it) }
     Card(colors = CardDefaults.cardColors(containerColor = Panel2)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("PREVENTIVE MAINTENANCE", color = Gold, fontWeight = FontWeight.Bold)
+            Text("PREVENTIVE MAINTENANCE", color = Emerald, fontWeight = FontWeight.Bold)
             OutlinedTextField(due, { due = it; saved = false }, label = { Text("Next service date (YYYY-MM-DD)") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(notes, { notes = it; saved = false }, label = { Text("Maintenance requirements") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
-            if (days != null) Text(when { days < 0 -> "Overdue by ${-days} days"; days == 0L -> "Service due today"; else -> "Service due in $days days" }, color = Gold)
+            if (days != null) Text(when { days < 0 -> "Overdue by ${-days} days"; days == 0L -> "Service due today"; else -> "Service due in $days days" }, color = Emerald)
             OutlinedButton(enabled = date != null, onClick = {
                 prefs.edit().putString(job.id + "_due", due).putString(job.id + "_notes", notes).apply()
                 saved = true
@@ -979,9 +979,9 @@ fun CustomerApproval(job: Job) {
     var recorded by remember(job.id) { mutableStateOf(prefs.getString(job.id + "_time", "") ?: "") }
     Card(colors = CardDefaults.cardColors(containerColor = Panel2)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("CUSTOMER SERVICE APPROVAL", color = Gold, fontWeight = FontWeight.Bold)
+            Text("CUSTOMER SERVICE APPROVAL", color = Emerald, fontWeight = FontWeight.Bold)
             if (recorded.isNotBlank()) {
-                Text("Approval recorded: " + recorded, color = Gold)
+                Text("Approval recorded: " + recorded, color = Emerald)
                 Text("Accepted by: " + (prefs.getString(job.id + "_name", "") ?: ""), color = White)
                 Text(prefs.getString(job.id + "_notes", "") ?: "", color = Muted)
             } else {
@@ -1012,7 +1012,7 @@ fun TeamAssignment(job: Job) {
     var saved by remember(job.id) { mutableStateOf(false) }
     Card(colors = CardDefaults.cardColors(containerColor = Panel2)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("TEAM ASSIGNMENT", color = Gold, fontWeight = FontWeight.Bold)
+            Text("TEAM ASSIGNMENT", color = Emerald, fontWeight = FontWeight.Bold)
             OutlinedTextField(technician, { technician = it; saved = false }, label = { Text("Assigned technician") }, modifier = Modifier.fillMaxWidth())
             Text("Job priority", color = Muted)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
