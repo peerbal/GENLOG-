@@ -88,6 +88,7 @@ class MainActivity : ComponentActivity() {
                                     if (expandedJob == job.id) {
                                     JobEditor(job) { updated -> save(jobs.map { if (it.id == updated.id) updated else it }) }
                                     JobCosting(job)
+                                    MaintenanceSchedule(job)
                                     if (job.description.isNotBlank()) Text(job.description, color = White)
                                     if (job.parts.isNotBlank()) Text("Parts: " + job.parts, color = Muted)
                                     LocationCapture(job)
@@ -939,6 +940,29 @@ fun BusinessOverview(jobs: List<Job>) {
             LinearProgressIndicator(progress = { ratio }, modifier = Modifier.fillMaxWidth(), color = Gold, trackColor = Panel)
             Text("$completed of ${jobs.size} jobs completed", color = Muted)
             Text("${jobs.map { it.equipment.trim() }.filter { it.isNotBlank() }.distinct().size} equipment names recorded", color = Muted)
+        }
+    }
+}
+
+@Composable
+fun MaintenanceSchedule(job: Job) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = context.getSharedPreferences("genlog_maintenance", android.content.Context.MODE_PRIVATE)
+    var due by remember(job.id) { mutableStateOf(prefs.getString(job.id + "_due", "") ?: "") }
+    var notes by remember(job.id) { mutableStateOf(prefs.getString(job.id + "_notes", "") ?: "") }
+    var saved by remember(job.id) { mutableStateOf(false) }
+    val date = runCatching { java.time.LocalDate.parse(due) }.getOrNull()
+    val days = date?.let { java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.now(), it) }
+    Card(colors = CardDefaults.cardColors(containerColor = Panel2)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("PREVENTIVE MAINTENANCE", color = Gold, fontWeight = FontWeight.Bold)
+            OutlinedTextField(due, { due = it; saved = false }, label = { Text("Next service date (YYYY-MM-DD)") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(notes, { notes = it; saved = false }, label = { Text("Maintenance requirements") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+            if (days != null) Text(when { days < 0 -> "Overdue by ${-days} days"; days == 0L -> "Service due today"; else -> "Service due in $days days" }, color = Gold)
+            OutlinedButton(enabled = date != null, onClick = {
+                prefs.edit().putString(job.id + "_due", due).putString(job.id + "_notes", notes).apply()
+                saved = true
+            }) { Text(if (saved) "Schedule saved" else "Save maintenance schedule") }
         }
     }
 }
