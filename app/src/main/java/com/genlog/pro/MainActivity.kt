@@ -89,6 +89,7 @@ class MainActivity : ComponentActivity() {
                                     JobEditor(job) { updated -> save(jobs.map { if (it.id == updated.id) updated else it }) }
                                     JobCosting(job)
                                     MaintenanceSchedule(job)
+                                    CustomerApproval(job)
                                     if (job.description.isNotBlank()) Text(job.description, color = White)
                                     if (job.parts.isNotBlank()) Text("Parts: " + job.parts, color = Muted)
                                     LocationCapture(job)
@@ -963,6 +964,40 @@ fun MaintenanceSchedule(job: Job) {
                 prefs.edit().putString(job.id + "_due", due).putString(job.id + "_notes", notes).apply()
                 saved = true
             }) { Text(if (saved) "Schedule saved" else "Save maintenance schedule") }
+        }
+    }
+}
+
+@Composable
+fun CustomerApproval(job: Job) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = context.getSharedPreferences("genlog_approval", android.content.Context.MODE_PRIVATE)
+    var name by remember(job.id) { mutableStateOf(prefs.getString(job.id + "_name", "") ?: "") }
+    var notes by remember(job.id) { mutableStateOf(prefs.getString(job.id + "_notes", "") ?: "") }
+    var accepted by remember(job.id) { mutableStateOf(false) }
+    var recorded by remember(job.id) { mutableStateOf(prefs.getString(job.id + "_time", "") ?: "") }
+    Card(colors = CardDefaults.cardColors(containerColor = Panel2)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("CUSTOMER SERVICE APPROVAL", color = Gold, fontWeight = FontWeight.Bold)
+            if (recorded.isNotBlank()) {
+                Text("Approval recorded: " + recorded, color = Gold)
+                Text("Accepted by: " + (prefs.getString(job.id + "_name", "") ?: ""), color = White)
+                Text(prefs.getString(job.id + "_notes", "") ?: "", color = Muted)
+            } else {
+                OutlinedTextField(name, { name = it }, label = { Text("Customer or authorised representative") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(notes, { notes = it }, label = { Text("Outstanding concerns / comments") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Checkbox(checked = accepted, onCheckedChange = { accepted = it })
+                    Text("I confirm the recorded work has been reviewed and accepted.", modifier = Modifier.weight(1f))
+                }
+                Button(enabled = accepted && name.isNotBlank() && job.status == "Completed", onClick = {
+                    val time = java.time.Instant.now().toString()
+                    prefs.edit().putString(job.id + "_name", name.trim()).putString(job.id + "_notes", notes).putString(job.id + "_time", time).apply()
+                    recorded = time
+                }, modifier = Modifier.fillMaxWidth()) { Text("Record customer approval") }
+                if (job.status != "Completed") Text("Complete the job before recording approval.", color = Muted)
+                Text("Local acknowledgement only; identity is not independently verified.", color = Muted, fontSize = 11.sp)
+            }
         }
     }
 }
