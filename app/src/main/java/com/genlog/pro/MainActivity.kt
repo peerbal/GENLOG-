@@ -698,7 +698,7 @@ fun EvidenceCapture(job: Job) {
     var stage by remember(job.id) { mutableStateOf("Before") }
     var message by remember { mutableStateOf("") }
     var open by remember { mutableStateOf(false) }
-    var records by remember(job.id) { mutableStateOf(prefs.getStringSet(job.id, emptySet<String>())?.toList()?.sortedDescending() ?: emptyList()) }
+    var records by remember(job.id) { mutableStateOf<List<String>>(prefs.getStringSet(job.id, emptySet<String>())?.toList()?.sortedDescending() ?: emptyList<String>()) }
     val permission = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) { grants ->
         open = grants[android.Manifest.permission.CAMERA] == true || context.checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED
         if (!open) message = "Camera permission denied"
