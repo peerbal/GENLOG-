@@ -56,7 +56,8 @@ class MainActivity : ComponentActivity() {
             }
             MaterialTheme(colorScheme = darkColorScheme(primary = Gold, background = Dark, surface = Panel)) {
                 Surface(Modifier.fillMaxSize(), color = Dark) {
-                    Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+                    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
                         when (page) {
                             "home" -> Home(jobs, { page = "new" }, { page = "jobs" }, { page = "ai" })
                             "new" -> {
@@ -91,9 +92,29 @@ class MainActivity : ComponentActivity() {
                                     Text("Tap record to toggle completion", color = Muted, fontSize = 11.sp)
                                 }
                             }
+                            "assets" -> LazyColumn(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                item { PageHeader("Assets", "EQUIPMENT SERVICE HISTORY", { page = "home" }) }
+                                val groups = jobs.filter { it.equipment.isNotBlank() }.groupBy { it.equipment.trim() }
+                                if (groups.isEmpty()) item { EmptyState("No equipment recorded", "Add equipment to a service job to begin its service history.") }
+                                items(groups.entries.toList(), key = { it.key }) { asset ->
+                                    Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
+                                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Text(asset.key, color = Gold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                                            Text(asset.value.size.toString() + " service records", color = Muted)
+                                            asset.value.forEach { record -> JobCard(record) { page = "jobs" } }
+                                        }
+                                    }
+                                }
+                            }
                             else -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)) {
                                 PageHeader("NEXUS AI", "TECHNICAL INTELLIGENCE", { page = "home" })
                                 NexusChat()
+                            }
+                        }
+                        }
+                        NavigationBar(containerColor = Panel, contentColor = White) {
+                            listOf(Triple("home", "Home", Icons.Default.Home), Triple("jobs", "Jobs", Icons.Default.Build), Triple("ai", "AI", Icons.Default.Psychology), Triple("assets", "Assets", Icons.Default.Inventory2)).forEach { tab ->
+                                NavigationBarItem(selected = page == tab.first || (page == "new" && tab.first == "jobs"), onClick = { page = tab.first }, icon = { Icon(tab.third, contentDescription = tab.second) }, label = { Text(tab.second) }, colors = NavigationBarItemDefaults.colors(selectedIconColor = Gold, selectedTextColor = Gold, indicatorColor = Panel2, unselectedIconColor = Muted, unselectedTextColor = Muted))
                             }
                         }
                     }
@@ -198,13 +219,13 @@ fun Home(
                     letterSpacing = 2.sp
                 )
                 Text(
-                    "Command centre",
+                    "Good morning, technician",
                     color = White,
                     fontSize = 28.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
                 Text(
-                    "Your field work, organised in one place.",
+                    "Your workspace • Field intelligence",
                     color = Muted,
                     fontSize = 12.sp
                 )
@@ -279,7 +300,7 @@ fun Home(
                         Icon(Icons.Default.Add, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            "START A NEW JOB",
+                            "NEW JOB",
                             fontWeight = FontWeight.ExtraBold,
                             letterSpacing = 1.sp
                         )
