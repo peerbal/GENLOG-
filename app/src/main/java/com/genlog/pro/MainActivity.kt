@@ -703,7 +703,7 @@ fun EvidenceCapture(job: Job) {
     val stages = listOf("Arrival", "Before", "During", "After", "Parts", "Departure")
     var stage by remember { mutableStateOf("Before") }
     var message by remember { mutableStateOf("") }
-    var records by remember(job.id) { mutableStateOf(prefs.getStringSet(job.id, emptySet())?.toList()?.sortedDescending() ?: emptyList()) }
+    var records by remember(job.id) { mutableStateOf<List<String>>(prefs.getStringSet(job.id, emptySet<String>())?.toList()?.sortedDescending() ?: emptyList<String>()) }
     val capture = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.TakePicturePreview()
     ) { bitmap ->
