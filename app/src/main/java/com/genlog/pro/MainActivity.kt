@@ -883,6 +883,7 @@ fun JobEditor(job: Job, onSave: (Job) -> Unit) {
 fun JobCosting(job: Job) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = context.getSharedPreferences("genlog_costing", android.content.Context.MODE_PRIVATE)
+    var revenue by remember(job.id) { mutableStateOf(prefs.getString(job.id + "_revenue", "") ?: "") }
     var hours by remember(job.id) { mutableStateOf(prefs.getString(job.id + "_hours", "") ?: "") }
     var rate by remember(job.id) { mutableStateOf(prefs.getString(job.id + "_rate", "") ?: "") }
     var materials by remember(job.id) { mutableStateOf(prefs.getString(job.id + "_materials", "") ?: "") }
@@ -892,15 +893,21 @@ fun JobCosting(job: Job) {
     val total = if (valid) (values[0] ?: 0.0) * (values[1] ?: 0.0) + (values[2] ?: 0.0) + (values[3] ?: 0.0) else 0.0
     Card(colors = CardDefaults.cardColors(containerColor = Panel2)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("JOB COST ESTIMATE", color = Emerald, fontWeight = FontWeight.Bold)
+            Text("JOB PROFIT ESTIMATE", color = Emerald, fontWeight = FontWeight.Bold)
+            OutlinedTextField(revenue, { revenue = it }, label = { Text("Customer charge / revenue (ZAR)") }, modifier = Modifier.fillMaxWidth())
+            val income = revenue.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }
+            if (valid && total.isFinite() && income != null) {
+                Text("Estimated profit: R " + String.format(java.util.Locale.US, "%,.2f", income - total), color = if (income >= total) Emerald else Color.Red, fontWeight = FontWeight.Bold)
+                Text(if (income > 0) "Profit margin: " + String.format(java.util.Locale.US, "%.1f%%", (income-total)/income*100) else "Profit margin: not applicable", color = White)
+            }
             OutlinedTextField(hours, { hours = it }, label = { Text("Labour hours") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(rate, { rate = it }, label = { Text("Hourly rate (ZAR)") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(materials, { materials = it }, label = { Text("Materials (ZAR)") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(travel, { travel = it }, label = { Text("Travel and other costs (ZAR)") }, modifier = Modifier.fillMaxWidth())
             Text(if (valid && total.isFinite()) "R " + String.format(java.util.Locale.US, "%,.2f", total) else "Enter valid non-negative amounts", color = Emerald, fontSize = 24.sp, fontWeight = FontWeight.Bold)
             Text("Estimate only • excludes tax unless included in entered costs", color = Muted, fontSize = 11.sp)
-            OutlinedButton(enabled = valid && total.isFinite(), onClick = {
-                prefs.edit().putString(job.id + "_hours", hours).putString(job.id + "_rate", rate).putString(job.id + "_materials", materials).putString(job.id + "_travel", travel).apply()
+            OutlinedButton(enabled = valid && total.isFinite() && income != null, onClick = {
+                prefs.edit().putString(job.id + "_revenue", revenue).putString(job.id + "_hours", hours).putString(job.id + "_rate", rate).putString(job.id + "_materials", materials).putString(job.id + "_travel", travel).apply()
             }) { Text("Save estimate") }
         }
     }
@@ -918,7 +925,13 @@ fun BusinessOverview(jobs: List<Job>) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("BUSINESS INTELLIGENCE", color = Emerald, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             Text("R " + String.format(java.util.Locale.US, "%,.2f", estimated), color = White, fontSize = 26.sp, fontWeight = FontWeight.Black)
-            Text("Total saved job estimates • not revenue or profit", color = Muted, fontSize = 11.sp)
+            Text("Total saved job costs", color = Muted, fontSize = 11.sp)
+            val quoted = jobs.filter { prefs.contains(it.id + "_revenue") }
+            val revenue = quoted.sumOf { amount(it.id, "revenue") }
+            val costs = quoted.sumOf { amount(it.id, "hours") * amount(it.id, "rate") + amount(it.id, "materials") + amount(it.id, "travel") }
+            Text("Estimated revenue: R " + String.format(java.util.Locale.US, "%,.2f", revenue), color = White)
+            Text("Estimated profit: R " + String.format(java.util.Locale.US, "%,.2f", revenue - costs), color = Emerald)
+            Text("Based on ${quoted.size} jobs with saved revenue", color = Muted, fontSize = 11.sp)
             LinearProgressIndicator(progress = { ratio }, modifier = Modifier.fillMaxWidth(), color = Emerald, trackColor = Panel)
             Text("$completed of ${jobs.size} jobs completed", color = Muted)
             Text("${jobs.map { it.equipment.trim() }.filter { it.isNotBlank() }.distinct().size} equipment names recorded", color = Muted)
