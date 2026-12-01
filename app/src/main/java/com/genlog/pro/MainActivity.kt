@@ -82,6 +82,7 @@ class MainActivity : ComponentActivity() {
                                     JobCard(job) { save(jobs.map { if (it.id == job.id) it.copy(status = if (it.status == "Completed") "In Progress" else "Completed") else it }) }
                                     if (job.description.isNotBlank()) Text(job.description, color = White)
                                     if (job.parts.isNotBlank()) Text("Parts: " + job.parts, color = Muted)
+                                    EvidenceCapture(job)
                                     ReportExport(job)
                                     Text("Tap record to toggle completion", color = Muted, fontSize = 11.sp)
                                 }
@@ -642,4 +643,61 @@ fun ReportExport(job: Job) {
     }
     OutlinedButton(onClick = { launcher.launch("GENLOG-" + job.id.take(8) + ".docx") }) { Text("Export Word report") }
     if (result.isNotBlank()) Text(result, color = Muted, fontSize = 12.sp)
+}
+
+@Composable
+fun EvidenceCapture(job: Job) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = context.getSharedPreferences("genlog_evidence", android.content.Context.MODE_PRIVATE)
+    val stages = listOf("Arrival", "Before", "During", "After", "Parts", "Departure")
+    var stage by remember { mutableStateOf("Before") }
+    var message by remember { mutableStateOf("") }
+    var records by remember(job.id) { mutableStateOf(prefs.getStringSet(job.id, emptySet())?.toList()?.sortedDescending() ?: emptyList()) }
+    val capture = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.TakePicturePreview()
+    ) { bitmap ->
+        if (bitmap != null) {
+            message = runCatching {
+                val stamp = java.time.Instant.now().toString()
+                val dir = java.io.File(context.filesDir, "evidence/" + job.id).apply { mkdirs() }
+                val file = java.io.File(dir, stage + "-" + System.currentTimeMillis() + ".jpg")
+                val marked = bitmap.copy(android.graphics.Bitmap.Config.ARGB_8888, true)
+                val canvas = android.graphics.Canvas(marked)
+                val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+                paint.color = android.graphics.Color.BLACK
+                canvas.drawRect(0f, (marked.height - 45).coerceAtLeast(0).toFloat(), marked.width.toFloat(), marked.height.toFloat(), paint)
+                paint.color = android.graphics.Color.WHITE
+                paint.textSize = (marked.width / 30f).coerceAtLeast(8f)
+                canvas.drawText("GENLOG | " + stage, 5f, marked.height - 25f, paint)
+                canvas.drawText(stamp, 5f, marked.height - 8f, paint)
+                file.outputStream().use { if (!marked.compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, it)) error("Image encoding failed") }
+                val next = records + (stamp + " | " + stage + " | " + file.name)
+                prefs.edit().putStringSet(job.id, next.toSet()).apply()
+                records = next.sortedDescending()
+                "Evidence saved on device"
+            }.getOrElse { "Capture failed: " + it.message }
+        }
+    }
+    val permission = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) runCatching { capture.launch(null) }.onFailure { message = "Camera unavailable" }
+        else message = "Camera permission denied"
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("PHOTO EVIDENCE", color = Gold, fontWeight = FontWeight.Bold)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            stages.forEach { option ->
+                FilterChip(selected = stage == option, onClick = { stage = option }, label = { Text(option) })
+            }
+        }
+        OutlinedButton(onClick = {
+            if (context.checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                runCatching { capture.launch(null) }.onFailure { message = "Camera unavailable" }
+            } else permission.launch(android.Manifest.permission.CAMERA)
+        }) { Text("Capture " + stage + " photo") }
+        Text(records.size.toString() + " evidence photos saved", color = Muted, fontSize = 12.sp)
+        records.take(5).forEach { Text(it.substringBeforeLast(" | "), color = Muted, fontSize = 10.sp) }
+        if (message.isNotBlank()) Text(message, color = White, fontSize = 12.sp)
+    }
 }
