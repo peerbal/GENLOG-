@@ -27,40 +27,34 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
-        with:
-          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Accept Android licenses
-        run: yes | sdkmanager --licenses || true
-
-      - name: Extract Android source
+      - name: Install Android SDK packages
         run: |
-          mkdir -p source
-          unzip -q GENLOG_PRO_Android_Source.zip -d source
+          yes | sdkmanager --licenses || true
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
-          SETTINGS_FILE="$(find source -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)"
+      - name: Verify Android project files
+        run: |
+          test -f settings.gradle.kts || exit 1
+          test -f app/build.gradle.kts || exit 1
+          test -f app/src/main/AndroidManifest.xml || exit 1
+          echo "Android project found."
 
-          if [ -z "$SETTINGS_FILE" ]; then
-            echo "Android project settings file not found."
-            find source -maxdepth 4 -type f | head -100
-            exit 1
-          fi
-
-          PROJECT_DIR="$(dirname "$SETTINGS_FILE")"
-          echo "GENLOG_PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
 
       - name: Build GENLOG APK
-        run: |
-          cd "$GENLOG_PROJECT_DIR"
-          gradle --version
-          gradle assembleDebug --no-daemon
+        run: gradle assembleDebug --no-daemon
 
       - name: Upload GENLOG APK
         uses: actions/upload-artifact@v4
         with:
           name: GENLOG-APK
-          path: '**/build/outputs/apk/debug/app-debug.apk'
+          path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
 
 
 
