@@ -17,6 +17,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -88,9 +91,9 @@ class MainActivity : ComponentActivity() {
                                     Text("Tap record to toggle completion", color = Muted, fontSize = 11.sp)
                                 }
                             }
-                            else -> Column(Modifier.padding(18.dp)) {
+                            else -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)) {
                                 PageHeader("NEXUS AI", "TECHNICAL INTELLIGENCE", { page = "home" })
-                                Text("AI connection is not configured in this build.", color = Muted)
+                                NexusChat()
                             }
                         }
                     }
@@ -742,4 +745,48 @@ fun LocationCapture(job: Job) {
         }) { Text("Open location on map") }
     }
     if (message.isNotBlank()) Text(message, color = Muted, fontSize = 12.sp)
+}
+
+@Composable
+fun NexusChat() {
+    var question by remember { mutableStateOf("") }
+    var answer by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    Text("NEXUS | TECHNICAL ASSISTANT", color = Gold, fontWeight = FontWeight.Bold)
+    Text("Describe the equipment, model, symptoms and measurements. Verify technical advice against approved documentation.", color = Muted, fontSize = 12.sp)
+    OutlinedTextField(question, { question = it }, label = { Text("Ask NEXUS") }, modifier = Modifier.fillMaxWidth(), minLines = 4)
+    Button(enabled = !busy && question.isNotBlank(), onClick = {
+        val prompt = question.trim()
+        busy = true
+        answer = ""
+        scope.launch {
+            try {
+                answer = withContext(Dispatchers.IO) {
+                    val connection = java.net.URL("https://genlog-backend.jp17enslin.workers.dev/api/ai").openConnection() as java.net.HttpURLConnection
+                    try {
+                        connection.requestMethod = "POST"
+                        connection.connectTimeout = 15000
+                        connection.readTimeout = 90000
+                        connection.doOutput = true
+                        connection.setRequestProperty("Content-Type", "application/json")
+                        connection.outputStream.use { it.write(JSONObject().put("message", prompt).toString().toByteArray(Charsets.UTF_8)) }
+                        val status = connection.responseCode
+                        val raw = (if (status in 200..299) connection.inputStream else connection.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                        if (status !in 200..299) error("Backend HTTP " + status + ": " + raw.take(250))
+                        val json = JSONObject(raw)
+                        listOf("answer", "response", "reply", "text", "output_text").map { json.optString(it) }.firstOrNull { it.isNotBlank() && it != "null" } ?: error("Unexpected backend response")
+                    } finally { connection.disconnect() }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { answer = "NEXUS unavailable: " + (e.message ?: "Connection failed") }
+            finally { busy = false }
+        }
+    }) { Text(if (busy) "Analysing..." else "Ask NEXUS") }
+    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+    if (answer.isNotBlank()) {
+        Card(colors = CardDefaults.cardColors(containerColor = Panel2)) {
+            Text(answer, color = White, modifier = Modifier.padding(16.dp))
+        }
+    }
 }
