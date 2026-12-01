@@ -27,12 +27,13 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
-        with:
-          accept-android-sdk-licenses: true
-          packages: |
-            platform-tools
-            platforms;android-35
-            build-tools;35.0.0
+
+      - name: Install Android SDK packages
+        run: |
+          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Accept Android licenses
+        run: yes | sdkmanager --licenses || true
 
       - name: Extract Android source
         run: |
@@ -59,6 +60,7 @@ jobs:
           name: GENLOG-APK
           path: '**/build/outputs/apk/debug/app-debug.apk'
           if-no-files-found: error
+
 
 
 
