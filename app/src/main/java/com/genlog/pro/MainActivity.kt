@@ -1,3 +1,114 @@
+package com.genlog.pro
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+private val Dark = Color(0xFF101216)
+private val Panel = Color(0xFF1B2028)
+private val Panel2 = Color(0xFF252C36)
+private val Gold = Color(0xFFE8B85B)
+private val White = Color(0xFFF5F6F8)
+private val Muted = Color(0xFFB0BAC8)
+private val Green = Color(0xFF60D5A0)
+
+data class Job(val id: String, val title: String, val customer: String, val equipment: String, val date: String, val status: String)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val prefs = getSharedPreferences("genlog_jobs", MODE_PRIVATE)
+        val saved = runCatching {
+            val a = JSONArray(prefs.getString("jobs", "[]") ?: "[]")
+            (0 until a.length()).map { i ->
+                val j = a.getJSONObject(i)
+                Job(j.getString("id"), j.getString("title"), j.getString("customer"), j.getString("equipment"), j.getString("date"), j.getString("status"))
+            }
+        }.getOrDefault(emptyList())
+        setContent {
+            var jobs by remember { mutableStateOf(saved) }
+            var page by remember { mutableStateOf("home") }
+            fun save(next: List<Job>) {
+                val a = JSONArray()
+                next.forEach { j -> a.put(JSONObject().put("id",j.id).put("title",j.title).put("customer",j.customer).put("equipment",j.equipment).put("date",j.date).put("status",j.status)) }
+                prefs.edit().putString("jobs",a.toString()).apply()
+                jobs = next
+            }
+            MaterialTheme(colorScheme = darkColorScheme(primary = Gold, background = Dark, surface = Panel)) {
+                Surface(Modifier.fillMaxSize(), color = Dark) {
+                    Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+                        when (page) {
+                            "home" -> Home(jobs, { page = "new" }, { page = "jobs" }, { page = "ai" })
+                            "new" -> {
+                                var title by remember { mutableStateOf("") }
+                                var customer by remember { mutableStateOf("") }
+                                var equipment by remember { mutableStateOf("") }
+                                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    PageHeader("New job", "SERVICE RECORD", { page = "home" })
+                                    OutlinedTextField(title, { title = it }, label = { Text("Job title") }, modifier = Modifier.fillMaxWidth())
+                                    OutlinedTextField(customer, { customer = it }, label = { Text("Customer") }, modifier = Modifier.fillMaxWidth())
+                                    OutlinedTextField(equipment, { equipment = it }, label = { Text("Equipment") }, modifier = Modifier.fillMaxWidth())
+                                    Button(enabled = title.isNotBlank(), onClick = {
+                                        save(listOf(Job(UUID.randomUUID().toString(), title.trim(), customer, equipment, java.time.LocalDate.now().toString(), "In Progress")) + jobs)
+                                        page = "jobs"
+                                    }) { Text("Save job") }
+                                }
+                            }
+                            "jobs" -> LazyColumn(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                item { PageHeader("Service records", "SAVED ON DEVICE", { page = "home" }) }
+                                item { Button(onClick = { page = "new" }) { Text("New job") } }
+                                items(jobs, key = { it.id }) { job ->
+                                    JobCard(job) { save(jobs.map { if (it.id == job.id) it.copy(status = if (it.status == "Completed") "In Progress" else "Completed") else it }) }
+                                    Text("Tap record to toggle completion", color = Muted, fontSize = 11.sp)
+                                }
+                            }
+                            else -> Column(Modifier.padding(18.dp)) {
+                                PageHeader("NEXUS AI", "TECHNICAL INTELLIGENCE", { page = "home" })
+                                Text("AI connection is not configured in this build.", color = Muted)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SectionTitle(title: String, subtitle: String) {
+    Column {
+        Text(title, color = White, fontWeight = FontWeight.Bold)
+        Text(subtitle, color = Muted, fontSize = 12.sp)
+    }
+}
+
+@Composable
+fun EmptyState(title: String, subtitle: String) {
+    Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+            Text(title, color = White, fontWeight = FontWeight.Bold)
+            Text(subtitle, color = Muted, fontSize = 12.sp)
+        }
+    }
+}
+
 
 @Composable
 fun BrandHeader() {
@@ -250,7 +361,7 @@ fun Home(
             }
         } else {
             items(jobs.take(3), key = { it.id }) { job ->
-                JobCard(job) { }
+                JobCard(job) { openJobs() }
             }
         }
 
