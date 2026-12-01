@@ -82,6 +82,7 @@ class MainActivity : ComponentActivity() {
                                     JobCard(job) { save(jobs.map { if (it.id == job.id) it.copy(status = if (it.status == "Completed") "In Progress" else "Completed") else it }) }
                                     if (job.description.isNotBlank()) Text(job.description, color = White)
                                     if (job.parts.isNotBlank()) Text("Parts: " + job.parts, color = Muted)
+                                    LocationCapture(job)
                                     EvidenceCapture(job)
                                     ReportExport(job)
                                     Text("Tap record to toggle completion", color = Muted, fontSize = 11.sp)
@@ -632,7 +633,7 @@ fun ReportExport(job: Job) {
                         fun escape(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
                         entry("[Content_Types].xml", """<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>""")
                         entry("_rels/.rels", """<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>""")
-                        val lines = listOf("GENLOG PRO | SERVICE REPORT", "Job: " + job.title, "Reference: " + job.id, "Date: " + job.date, "Customer: " + job.customer, "Equipment: " + job.equipment, "Status: " + job.status, "Work description", job.description, "Parts and materials", job.parts)
+                        val lines = listOf("GENLOG PRO | SERVICE REPORT", "Job: " + job.title, "Reference: " + job.id, "Date: " + job.date, "Customer: " + job.customer, "Equipment: " + job.equipment, "Status: " + job.status, "Location: " + (context.getSharedPreferences("genlog_location", android.content.Context.MODE_PRIVATE).getString(job.id, "Not captured") ?: "Not captured"), "Work description", job.description, "Parts and materials", job.parts)
                         val body = lines.flatMap { it.lines() }.joinToString("") { "<w:p><w:r><w:t xml:space=\"preserve\">" + escape(it) + "</w:t></w:r></w:p>" }
                         entry("word/document.xml", """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>""" + body + "</w:body></w:document>")
                     }
@@ -700,4 +701,45 @@ fun EvidenceCapture(job: Job) {
         records.take(5).forEach { Text(it.substringBeforeLast(" | "), color = Muted, fontSize = 10.sp) }
         if (message.isNotBlank()) Text(message, color = White, fontSize = 12.sp)
     }
+}
+
+@Composable
+fun LocationCapture(job: Job) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = context.getSharedPreferences("genlog_location", android.content.Context.MODE_PRIVATE)
+    var location by remember(job.id) { mutableStateOf(prefs.getString(job.id, "") ?: "") }
+    var message by remember { mutableStateOf("") }
+    fun capture() {
+        val manager = context.getSystemService(android.content.Context.LOCATION_SERVICE) as android.location.LocationManager
+        message = "Requesting location..."
+        runCatching {
+            val provider = if (context.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED && manager.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER)) android.location.LocationManager.GPS_PROVIDER else android.location.LocationManager.NETWORK_PROVIDER
+            @Suppress("DEPRECATION")
+            manager.requestSingleUpdate(provider, object : android.location.LocationListener {
+                override fun onLocationChanged(point: android.location.Location) {
+                    location = "${point.latitude}, ${point.longitude} | accuracy ${point.accuracy} m | ${java.time.Instant.ofEpochMilli(point.time)}"
+                    prefs.edit().putString(job.id, location).apply()
+                    message = "Location saved"
+                }
+                override fun onProviderEnabled(provider: String) {}
+                override fun onProviderDisabled(provider: String) { message = "Location provider disabled" }
+                override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
+            }, android.os.Looper.getMainLooper())
+        }.onFailure { message = "Location unavailable: " + it.message }
+    }
+    val permission = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        if (grants.values.any { it }) capture() else message = "Location permission denied"
+    }
+    OutlinedButton(onClick = {
+        if (context.checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED || context.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED) capture()
+        else permission.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION))
+    }) { Text("Capture job location") }
+    if (location.isNotBlank()) {
+        Text(location, color = Muted, fontSize = 12.sp)
+        OutlinedButton(onClick = {
+            val coordinates = location.substringBefore(" | ").replace(" ", "")
+            runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("geo:" + coordinates + "?q=" + coordinates))) }.onFailure { message = "No map application available" }
+        }) { Text("Open location on map") }
+    }
+    if (message.isNotBlank()) Text(message, color = Muted, fontSize = 12.sp)
 }
