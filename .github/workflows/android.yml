@@ -12,11 +12,11 @@ permissions:
 
 jobs:
   build:
-    name: Build Android APK
+    name: Build GENLOG Android App
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout GENLOG
         uses: actions/checkout@v4
 
       - name: Set up Java 17
@@ -26,43 +26,40 @@ jobs:
           java-version: '17'
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
+        uses: android-actions/setup-android@v3
+        with:
+          accept-android-sdk-licenses: true
+          packages: |
+            platform-tools
+            platforms;android-35
+            build-tools;35.0.0
 
-      - name: Install Android SDK packages
+      - name: Extract Android source
         run: |
-          sdkmanager --install \
-            "platform-tools" \
-            "platforms;android-36" \
-            "build-tools;36.0.0"
-
-      - name: Validate Android manifest XML
-        run: |
-          python3 - <<'PY'
-          import xml.etree.ElementTree as ET
-          manifest = "app/src/main/AndroidManifest.xml"
-          ET.parse(manifest)
-          print(f"XML is valid: {manifest}")
-          PY
-
-      - name: Download Gradle 8.9
-        run: |
-          wget -q https://services.gradle.org/distributions/gradle-8.9-bin.zip
-          unzip -q gradle-8.9-bin.zip -d "$RUNNER_TEMP"
+          mkdir -p source
+          unzip -q GENLOG_PRO_Android_Source.zip -d source
+          SETTINGS_FILE="$(find source -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)"
+          if [ -z "$SETTINGS_FILE" ]; then
+            echo "Android project settings file not found."
+            find source -maxdepth 4 -type f | head -100
+            exit 1
+          fi
+          PROJECT_DIR="$(dirname "$SETTINGS_FILE")"
+          echo "GENLOG_PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
       - name: Build GENLOG APK
         run: |
-          "$RUNNER_TEMP/gradle-8.9/bin/gradle" \
-            :app:assembleDebug \
-            --no-daemon \
-            --max-workers=2 \
-            --stacktrace
+          cd "$GENLOG_PROJECT_DIR"
+          gradle --version
+          gradle assembleDebug --no-daemon
 
       - name: Upload GENLOG APK
         uses: actions/upload-artifact@v4
         with:
           name: GENLOG-APK
-          path: app/build/outputs/apk/debug/*.apk
+          path: '**/build/outputs/apk/debug/app-debug.apk'
           if-no-files-found: error
+
 
 
 
