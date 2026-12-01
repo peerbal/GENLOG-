@@ -650,7 +650,7 @@ fun ReportExport(job: Job) {
                         fun escape(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
                         entry("[Content_Types].xml", """<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>""")
                         entry("_rels/.rels", """<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>""")
-                        val lines = listOf("GENLOG PRO | SERVICE REPORT", "Job: " + job.title, "Reference: " + job.id, "Date: " + job.date, "Customer: " + job.customer, "Equipment: " + job.equipment, "Status: " + job.status, "Location: " + (context.getSharedPreferences("genlog_location", android.content.Context.MODE_PRIVATE).getString(job.id, "Not captured") ?: "Not captured"), "Work description", job.description, "Parts and materials", job.parts, "Next service due (running hours): " + (context.getSharedPreferences("genlog_maintenance", android.content.Context.MODE_PRIVATE).getString(job.id + "_due_hours", "")?.takeIf { it.isNotBlank() }?.let { "$it h" } ?: "Not recorded"), "Maintenance requirements", context.getSharedPreferences("genlog_maintenance", android.content.Context.MODE_PRIVATE).getString(job.id + "_notes", "").orEmpty())
+                        val lines = listOf("GENLOG PRO | SERVICE REPORT", "Job: " + job.title, "Reference: " + job.id, "Date: " + job.date, "Customer: " + job.customer, "Equipment: " + job.equipment, "Status: " + job.status, "Location: " + (context.getSharedPreferences("genlog_location", android.content.Context.MODE_PRIVATE).getString(job.id, "Not captured") ?: "Not captured"), "Work description", job.description, "Parts and materials", job.parts, "Next service due: " + maintenanceInterval(context, job), "Maintenance requirements", context.getSharedPreferences("genlog_maintenance", android.content.Context.MODE_PRIVATE).getString(job.id + "_notes", "").orEmpty())
                         var body = lines.flatMap { it.lines() }.joinToString("") { "<w:p><w:r><w:t xml:space=\"preserve\">" + escape(it) + "</w:t></w:r></w:p>" }
                         val photos = java.io.File(context.filesDir, "evidence/" + job.id).listFiles()?.filter { it.isFile && it.extension == "jpg" }?.sortedBy { it.name } ?: emptyList()
                         val rels = StringBuilder()
@@ -1045,22 +1045,64 @@ fun BusinessOverview(jobs: List<Job>) {
 fun MaintenanceSchedule(job: Job) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = context.getSharedPreferences("genlog_maintenance", android.content.Context.MODE_PRIVATE)
-    var due by remember(job.id) { mutableStateOf(prefs.getString(job.id + "_due_hours", "") ?: "") }
-    var notes by remember(job.id) { mutableStateOf(prefs.getString(job.id + "_notes", "") ?: "") }
+    val types = listOf("Running hours", "Kilometres", "Calendar date", "Operating cycles", "Custom interval", "Not applicable")
+    var type by remember(job.id) { mutableStateOf(prefs.getString(job.id + "_interval_type", null) ?: if (!prefs.getString(job.id + "_due_hours", "").isNullOrBlank()) "Running hours" else if (!prefs.getString(job.id + "_due", "").isNullOrBlank()) "Calendar date" else "Running hours") }
+    var due by remember(job.id) { mutableStateOf(prefs.getString(job.id + "_interval_value", null) ?: prefs.getString(job.id + "_due_hours", "")?.takeIf { it.isNotBlank() } ?: prefs.getString(job.id + "_due", "").orEmpty()) }
+    var notes by remember(job.id) { mutableStateOf(prefs.getString(job.id + "_notes", "").orEmpty()) }
     var saved by remember(job.id) { mutableStateOf(false) }
-    val dueHours = due.toLongOrNull()?.takeIf { it >= 0 }
+    var expanded by remember(job.id) { mutableStateOf(false) }
+    val numeric = type in listOf("Running hours", "Kilometres", "Operating cycles")
+    val unit = when (type) { "Running hours" -> "h"; "Kilometres" -> "km"; "Operating cycles" -> "cycles"; else -> "" }
+    val valid = when {
+        numeric -> due.toLongOrNull()?.let { it >= 0 } == true
+        type == "Calendar date" -> runCatching { java.time.LocalDate.parse(due) }.isSuccess
+        type == "Not applicable" -> true
+        else -> due.isNotBlank()
+    }
     Card(colors = CardDefaults.cardColors(containerColor = Panel2)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("PREVENTIVE MAINTENANCE", color = Emerald, fontWeight = FontWeight.Bold)
-            OutlinedTextField(due, { if (it.all { c -> c in '0'..'9' }) { due = it; saved = false } }, label = { Text("Next service due (running hours)") }, suffix = { Text("h") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
+            Text("Maintenance interval type", color = Muted)
+            Box(Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text(type, modifier = Modifier.weight(1f))
+                    Icon(Icons.Default.ArrowDropDown, contentDescription = "Choose interval type")
+                }
+                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                    types.forEach { option ->
+                        DropdownMenuItem(text = { Text(option) }, onClick = {
+                            if (type != option) { type = option; due = ""; saved = false }
+                            expanded = false
+                        })
+                    }
+                }
+            }
+            if (type != "Not applicable") {
+                OutlinedTextField(due, { if (!numeric || it.all { c -> c in '0'..'9' }) { due = it; saved = false } },
+                    label = { Text(when (type) { "Calendar date" -> "Next service date (YYYY-MM-DD)"; "Custom interval" -> "Describe next service interval"; else -> "Next service due (" + type.lowercase() + ")" }) },
+                    suffix = { if (unit.isNotEmpty()) Text(unit) },
+                    keyboardOptions = KeyboardOptions(keyboardType = if (numeric) KeyboardType.Number else KeyboardType.Text),
+                    singleLine = true, modifier = Modifier.fillMaxWidth())
+            }
             OutlinedTextField(notes, { notes = it; saved = false }, label = { Text("Maintenance requirements") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
-            if (dueHours != null) Text("Service due at $dueHours running hours", color = Emerald)
-            OutlinedButton(enabled = dueHours != null, onClick = {
-                prefs.edit().putString(job.id + "_due_hours", due).putString(job.id + "_notes", notes).apply()
+            OutlinedButton(enabled = valid, onClick = {
+                prefs.edit().putString(job.id + "_interval_type", type).putString(job.id + "_interval_value", if (type == "Not applicable") "" else due).putString(job.id + "_notes", notes).apply()
                 saved = true
             }) { Text(if (saved) "Schedule saved" else "Save maintenance schedule") }
         }
     }
+}
+
+private fun maintenanceInterval(context: android.content.Context, job: Job): String {
+    val prefs = context.getSharedPreferences("genlog_maintenance", android.content.Context.MODE_PRIVATE)
+    val oldHours = prefs.getString(job.id + "_due_hours", "").orEmpty()
+    val oldDate = prefs.getString(job.id + "_due", "").orEmpty()
+    val type = prefs.getString(job.id + "_interval_type", null) ?: if (oldHours.isNotBlank()) "Running hours" else if (oldDate.isNotBlank()) "Calendar date" else return "Not recorded"
+    val value = prefs.getString(job.id + "_interval_value", null) ?: oldHours.ifBlank { oldDate }
+    if (type == "Not applicable") return type
+    if (value.isBlank()) return "Not recorded"
+    val unit = when (type) { "Running hours" -> " h"; "Kilometres" -> " km"; "Operating cycles" -> " cycles"; else -> "" }
+    return type + ": " + value + unit
 }
 
 @Composable
