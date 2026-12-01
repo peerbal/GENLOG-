@@ -51,7 +51,7 @@ class MainActivity : ComponentActivity() {
         }.getOrDefault(emptyList())
         setContent {
             var jobs by remember { mutableStateOf(saved) }
-            var page by remember { mutableStateOf("home") }
+            var page by remember { mutableStateOf("welcome") }
             var expandedJob by remember { mutableStateOf<String?>(null) }
             fun save(next: List<Job>) {
                 val a = JSONArray()
@@ -64,6 +64,7 @@ class MainActivity : ComponentActivity() {
                     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                         Box(Modifier.weight(1f).fillMaxWidth()) {
                         when (page) {
+                            "welcome" -> WelcomeScreen { page = "home" }
                             "home" -> Home(jobs, { page = "new" }, { page = "jobs" }, { page = "ai" }, openModule = { page = it })
                             "new" -> {
                                 var title by remember { mutableStateOf("") }
@@ -151,7 +152,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         }
-                        NavigationBar(containerColor = Panel, contentColor = White) {
+                        if (page != "welcome") NavigationBar(containerColor = Panel, contentColor = White) {
                             listOf(Triple("home", "Home", Icons.Default.Home), Triple("jobs", "Jobs", Icons.Default.Build), Triple("ai", "AI", Icons.Default.Psychology), Triple("assets", "Assets", Icons.Default.Inventory2)).forEach { tab ->
                                 NavigationBarItem(selected = page == tab.first || (page == "new" && tab.first == "jobs"), onClick = { page = tab.first }, icon = { Icon(tab.third, contentDescription = tab.second) }, label = { Text(tab.second) }, colors = NavigationBarItemDefaults.colors(selectedIconColor = Emerald, selectedTextColor = Emerald, indicatorColor = Color(0xFF304C78), unselectedIconColor = Muted, unselectedTextColor = Muted))
                             }
@@ -189,12 +190,7 @@ fun BrandHeader() {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Surface(color = Emerald, shape = RoundedCornerShape(13.dp)) {
-            Icon(
-                Icons.Default.Bolt,
-                contentDescription = "GENLOG",
-                tint = Dark,
-                modifier = Modifier.padding(10.dp).size(25.dp)
-            )
+            Image(painter = androidx.compose.ui.res.painterResource(R.drawable.genlog_brand), contentDescription = "GENLOG", modifier = Modifier.size(45.dp))
         }
         Spacer(Modifier.width(11.dp))
         Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
@@ -1212,5 +1208,31 @@ fun LocalRegister(title: String, fields: List<String>, back: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+@Composable
+fun WelcomeScreen(onEnter: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF203A60), Dark, Dark))).verticalScroll(rememberScrollState()).padding(28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Spacer(Modifier.height(48.dp))
+        Image(painter = androidx.compose.ui.res.painterResource(R.drawable.genlog_brand), contentDescription = "GENLOG PRO logo", modifier = Modifier.size(148.dp))
+        Spacer(Modifier.height(24.dp))
+        Text("GENLOG PRO", color = White, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
+        Text("FIELD INTELLIGENCE", color = Emerald, fontSize = 12.sp, letterSpacing = 3.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(40.dp))
+        Text("Built for the real world.", color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Spacer(Modifier.height(12.dp))
+        Text("Every job. Every asset. Every detail.", color = Muted, fontSize = 15.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Spacer(Modifier.height(40.dp))
+        Button(onClick = onEnter, modifier = Modifier.fillMaxWidth().height(56.dp)) {
+            Text("Enter workspace", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(28.dp))
+        Text("PROFESSIONAL FIELD OPERATIONS", color = Muted, fontSize = 10.sp, letterSpacing = 1.sp)
+        Spacer(Modifier.height(32.dp))
     }
 }
