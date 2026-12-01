@@ -29,7 +29,7 @@ private val White = Color(0xFFF5F6F8)
 private val Muted = Color(0xFFB0BAC8)
 private val Green = Color(0xFF60D5A0)
 
-data class Job(val id: String, val title: String, val customer: String, val equipment: String, val date: String, val status: String)
+data class Job(val id: String, val title: String, val customer: String, val equipment: String, val date: String, val status: String, val description: String = "", val parts: String = "")
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -39,7 +39,7 @@ class MainActivity : ComponentActivity() {
             val a = JSONArray(prefs.getString("jobs", "[]") ?: "[]")
             (0 until a.length()).map { i ->
                 val j = a.getJSONObject(i)
-                Job(j.getString("id"), j.getString("title"), j.getString("customer"), j.getString("equipment"), j.getString("date"), j.getString("status"))
+                Job(j.getString("id"), j.getString("title"), j.getString("customer"), j.getString("equipment"), j.getString("date"), j.getString("status"), j.optString("description"), j.optString("parts"))
             }
         }.getOrDefault(emptyList())
         setContent {
@@ -47,7 +47,7 @@ class MainActivity : ComponentActivity() {
             var page by remember { mutableStateOf("home") }
             fun save(next: List<Job>) {
                 val a = JSONArray()
-                next.forEach { j -> a.put(JSONObject().put("id",j.id).put("title",j.title).put("customer",j.customer).put("equipment",j.equipment).put("date",j.date).put("status",j.status)) }
+                next.forEach { j -> a.put(JSONObject().put("id",j.id).put("title",j.title).put("customer",j.customer).put("equipment",j.equipment).put("date",j.date).put("status",j.status).put("description",j.description).put("parts",j.parts)) }
                 prefs.edit().putString("jobs",a.toString()).apply()
                 jobs = next
             }
@@ -60,13 +60,17 @@ class MainActivity : ComponentActivity() {
                                 var title by remember { mutableStateOf("") }
                                 var customer by remember { mutableStateOf("") }
                                 var equipment by remember { mutableStateOf("") }
+                                var description by remember { mutableStateOf("") }
+                                var parts by remember { mutableStateOf("") }
                                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                     PageHeader("New job", "SERVICE RECORD", { page = "home" })
                                     OutlinedTextField(title, { title = it }, label = { Text("Job title") }, modifier = Modifier.fillMaxWidth())
                                     OutlinedTextField(customer, { customer = it }, label = { Text("Customer") }, modifier = Modifier.fillMaxWidth())
                                     OutlinedTextField(equipment, { equipment = it }, label = { Text("Equipment") }, modifier = Modifier.fillMaxWidth())
+                                    OutlinedTextField(description, { description = it }, label = { Text("Work description") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
+                                    OutlinedTextField(parts, { parts = it }, label = { Text("Parts and materials used") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
                                     Button(enabled = title.isNotBlank(), onClick = {
-                                        save(listOf(Job(UUID.randomUUID().toString(), title.trim(), customer, equipment, java.time.LocalDate.now().toString(), "In Progress")) + jobs)
+                                        save(listOf(Job(UUID.randomUUID().toString(), title.trim(), customer, equipment, java.time.LocalDate.now().toString(), "In Progress", description, parts)) + jobs)
                                         page = "jobs"
                                     }) { Text("Save job") }
                                 }
@@ -76,6 +80,9 @@ class MainActivity : ComponentActivity() {
                                 item { Button(onClick = { page = "new" }) { Text("New job") } }
                                 items(jobs, key = { it.id }) { job ->
                                     JobCard(job) { save(jobs.map { if (it.id == job.id) it.copy(status = if (it.status == "Completed") "In Progress" else "Completed") else it }) }
+                                    if (job.description.isNotBlank()) Text(job.description, color = White)
+                                    if (job.parts.isNotBlank()) Text("Parts: " + job.parts, color = Muted)
+                                    ReportExport(job)
                                     Text("Tap record to toggle completion", color = Muted, fontSize = 11.sp)
                                 }
                             }
@@ -604,3 +611,35 @@ fun PageHeader(
 
 
 
+
+@Composable
+fun ReportExport(job: Job) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var result by remember { mutableStateOf("") }
+    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+    ) { uri ->
+        if (uri != null) {
+            result = runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { output ->
+                    java.util.zip.ZipOutputStream(output).use { zip ->
+                        fun entry(name: String, content: String) {
+                            zip.putNextEntry(java.util.zip.ZipEntry(name))
+                            zip.write(content.toByteArray(Charsets.UTF_8))
+                            zip.closeEntry()
+                        }
+                        fun escape(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                        entry("[Content_Types].xml", """<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>""")
+                        entry("_rels/.rels", """<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>""")
+                        val lines = listOf("GENLOG PRO | SERVICE REPORT", "Job: " + job.title, "Reference: " + job.id, "Date: " + job.date, "Customer: " + job.customer, "Equipment: " + job.equipment, "Status: " + job.status, "Work description", job.description, "Parts and materials", job.parts)
+                        val body = lines.flatMap { it.lines() }.joinToString("") { "<w:p><w:r><w:t xml:space=\"preserve\">" + escape(it) + "</w:t></w:r></w:p>" }
+                        entry("word/document.xml", """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>""" + body + "</w:body></w:document>")
+                    }
+                } ?: error("Cannot open destination")
+                "Word report saved"
+            }.getOrElse { "Export failed: " + (it.message ?: "Unknown error") }
+        }
+    }
+    OutlinedButton(onClick = { launcher.launch("GENLOG-" + job.id.take(8) + ".docx") }) { Text("Export Word report") }
+    if (result.isNotBlank()) Text(result, color = Muted, fontSize = 12.sp)
+}
