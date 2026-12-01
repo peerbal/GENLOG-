@@ -22,11 +22,13 @@ export default {
    if(typeof body.message!=="string" || !body.message.trim() || body.message.length>12000) return reply({error:"Invalid message"},400);
    const image=body.image;
    if(image!==undefined && (typeof image!=="string" || !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(image) || image.length>5500000)) return reply({error:"Invalid image"},400);
+   const mode = body.mode === "procurement" ? "procurement" : "general";
+   const procurement = "GENLOG SUPPLY: Return a procurement brief with requested identifiers, confirmed fitment evidence, unresolved compatibility questions, and supplier comparison. Prefer OEM documentation. Compare total landed cost including shipping and taxes when known, lead time, warranty, return policy and supplier reliability. Ask for destination country and currency if missing. Clearly mark unavailable or unverified information. Never fabricate supplier links or place orders. Finish with a recommended next purchasing action and a ready-to-send request for quotation.";
    const content=[{type:"input_text",text:body.message}];
    if(image) content.push({type:"input_image",image_url:image,detail:"high"});
    const upstream=await fetch("https://api.openai.com/v1/responses",{
     method:"POST",headers:{"Authorization":"Bearer "+env.OPENAI_API_KEY,"Content-Type":"application/json"},
-    body:JSON.stringify({model:env.OPENAI_MODEL,instructions:SYSTEM,input:[{role:"user",content}],max_output_tokens:8000,store:false,...(['low','medium','high','xhigh'].includes(env.NEXUS_REASONING_EFFORT) ? {reasoning:{effort:env.NEXUS_REASONING_EFFORT}} : {}),...(env.NEXUS_WEB_SEARCH === 'true' ? {tools:[{type:'web_search'}]} : {})})
+    body:JSON.stringify({model:env.OPENAI_MODEL,instructions:SYSTEM+(mode==="procurement"?"\n"+procurement:""),input:[{role:"user",content}],max_output_tokens:8000,store:false,...(['low','medium','high','xhigh'].includes(env.NEXUS_REASONING_EFFORT) ? {reasoning:{effort:env.NEXUS_REASONING_EFFORT}} : {}),...(env.NEXUS_WEB_SEARCH === 'true' ? {tools:[{type:'web_search'}]} : {})})
    });
    if(!upstream.ok) return reply({error:"AI provider request failed",provider_status:upstream.status},502);
    const data=await upstream.json();
@@ -34,7 +36,7 @@ export default {
    if(!answer) return reply({error:"No text response"},502);
    const sources=(data.output||[]).flatMap(x=>x.content||[]).flatMap(x=>x.annotations||[]).filter(x=>x.type==="url_citation" && typeof x.url==="string").map(x=>({title:x.title||x.url,url:x.url}));
    const unique=[...new Map(sources.map(x=>[x.url,x])).values()];
-   return reply({answer:answer+(unique.length?"\n\nSources:\n"+unique.map(x=>x.title+" — "+x.url).join("\n"):""),sources:unique});
+   return reply({mode,answer:answer+(unique.length?"\n\nSources:\n"+unique.map(x=>x.title+" — "+x.url).join("\n"):""),sources:unique});
   } catch { return reply({error:"Request could not be processed"},400); }
  }
 };
