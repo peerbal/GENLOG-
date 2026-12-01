@@ -749,6 +749,31 @@ fun LocationCapture(job: Job) {
 
 @Composable
 fun NexusChat() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var imageData by remember { mutableStateOf<String?>(null) }
+    var imageStatus by remember { mutableStateOf("") }
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            imageData = null
+            imageStatus = runCatching {
+                val mime = context.contentResolver.getType(uri) ?: error("Unknown image type")
+                require(mime in listOf("image/jpeg", "image/png", "image/webp")) { "Choose JPEG, PNG or WebP" }
+                val bytes = context.contentResolver.openInputStream(uri)?.use { stream ->
+                    val output = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val n = stream.read(buffer)
+                        if (n < 0) break
+                        require(output.size() + n <= 4000000) { "Choose an image under 4 MB" }
+                        output.write(buffer, 0, n)
+                    }
+                    output.toByteArray()
+                } ?: error("Cannot read image")
+                imageData = "data:" + mime + ";base64," + android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+                "Image attached"
+            }.getOrElse { it.message ?: "Image could not be attached" }
+        }
+    }
     var question by remember { mutableStateOf("") }
     var accessToken by remember { mutableStateOf("") }
     var specialty by remember { mutableStateOf("General") }
@@ -763,9 +788,15 @@ fun NexusChat() {
         specialties.forEach { option -> FilterChip(selected = specialty == option, onClick = { specialty = option }, label = { Text(option) }) }
     }
     OutlinedTextField(question, { question = it }, label = { Text("Ask NEXUS") }, modifier = Modifier.fillMaxWidth(), minLines = 4)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(enabled = !busy, onClick = { picker.launch("image/*") }) { Text("Attach equipment photo") }
+        if (imageData != null) TextButton(onClick = { imageData = null; imageStatus = "" }) { Text("Remove") }
+    }
+    if (imageStatus.isNotBlank()) Text(imageStatus, color = Muted, fontSize = 12.sp)
     Button(enabled = !busy && question.isNotBlank() && accessToken.isNotBlank(), onClick = {
         val prompt = "Requested specialty: " + specialty + "\n" + question.trim()
         val token = accessToken.trim()
+        val attached = imageData
         busy = true
         answer = ""
         scope.launch {
@@ -779,7 +810,7 @@ fun NexusChat() {
                         connection.doOutput = true
                         connection.setRequestProperty("Content-Type", "application/json")
                         connection.setRequestProperty("Authorization", "Bearer " + token)
-                        connection.outputStream.use { it.write(JSONObject().put("message", prompt).toString().toByteArray(Charsets.UTF_8)) }
+                        connection.outputStream.use { it.write(JSONObject().put("message", prompt).apply { if (attached != null) put("image", attached) }.toString().toByteArray(Charsets.UTF_8)) }
                         val status = connection.responseCode
                         val raw = (if (status in 200..299) connection.inputStream else connection.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
                         if (status !in 200..299) error("Backend HTTP " + status + ": " + raw.take(250))
