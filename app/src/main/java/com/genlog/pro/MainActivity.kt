@@ -750,14 +750,22 @@ fun LocationCapture(job: Job) {
 @Composable
 fun NexusChat() {
     var question by remember { mutableStateOf("") }
+    var accessToken by remember { mutableStateOf("") }
+    var specialty by remember { mutableStateOf("General") }
+    val specialties = listOf("General", "Electrical", "Mechanical", "Generators", "HVAC", "Welding", "Plumbing", "Industrial", "Parts")
     var answer by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     Text("NEXUS | TECHNICAL ASSISTANT", color = Gold, fontWeight = FontWeight.Bold)
     Text("Describe the equipment, model, symptoms and measurements. Verify technical advice against approved documentation.", color = Muted, fontSize = 12.sp)
+    OutlinedTextField(accessToken, { accessToken = it }, label = { Text("NEXUS access token") }, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        specialties.forEach { option -> FilterChip(selected = specialty == option, onClick = { specialty = option }, label = { Text(option) }) }
+    }
     OutlinedTextField(question, { question = it }, label = { Text("Ask NEXUS") }, modifier = Modifier.fillMaxWidth(), minLines = 4)
-    Button(enabled = !busy && question.isNotBlank(), onClick = {
-        val prompt = question.trim()
+    Button(enabled = !busy && question.isNotBlank() && accessToken.isNotBlank(), onClick = {
+        val prompt = "Requested specialty: " + specialty + "\n" + question.trim()
+        val token = accessToken.trim()
         busy = true
         answer = ""
         scope.launch {
@@ -770,6 +778,7 @@ fun NexusChat() {
                         connection.readTimeout = 90000
                         connection.doOutput = true
                         connection.setRequestProperty("Content-Type", "application/json")
+                        connection.setRequestProperty("Authorization", "Bearer " + token)
                         connection.outputStream.use { it.write(JSONObject().put("message", prompt).toString().toByteArray(Charsets.UTF_8)) }
                         val status = connection.responseCode
                         val raw = (if (status in 200..299) connection.inputStream else connection.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
