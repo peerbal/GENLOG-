@@ -60,7 +60,7 @@ class MainActivity : ComponentActivity() {
                     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                         Box(Modifier.weight(1f).fillMaxWidth()) {
                         when (page) {
-                            "home" -> Home(jobs, { page = "new" }, { page = "jobs" }, { page = "ai" })
+                            "home" -> Home(jobs, { page = "new" }, { page = "jobs" }, { page = "ai" }, openModule = { page = it })
                             "new" -> {
                                 var title by remember { mutableStateOf("") }
                                 var customer by remember { mutableStateOf("") }
@@ -112,6 +112,33 @@ class MainActivity : ComponentActivity() {
                                             asset.value.forEach { record -> JobCard(record) { page = "jobs" } }
                                         }
                                     }
+                                }
+                            }
+                            "evidence", "reports", "maintenance", "workforce", "finance" -> LazyColumn(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                item { PageHeader(page.replaceFirstChar { it.uppercase() }, "FIELD WORKSPACE", { page = "home" }) }
+                                if (page == "finance") item { BusinessOverview(jobs) }
+                                if (jobs.isEmpty()) item { EmptyState("No jobs yet", "Create a job to begin."); Button(onClick = { page = "new" }) { Text("New job") } }
+                                items(jobs, key = { it.id }) { job ->
+                                    JobCard(job) { expandedJob = if (expandedJob == job.id) null else job.id }
+                                    if (expandedJob == job.id) {
+                                        when (page) {
+                                            "evidence" -> { LocationCapture(job); EvidenceCapture(job) }
+                                            "reports" -> ReportExport(job)
+                                            "maintenance" -> MaintenanceSchedule(job)
+                                            "workforce" -> TeamAssignment(job)
+                                            "finance" -> JobCosting(job)
+                                        }
+                                    }
+                                }
+                            }
+                            "inventory" -> LocalRegister("Parts & inventory", listOf("Part name", "Part number", "Quantity", "Supplier"), { page = "home" })
+                            "customers" -> LocalRegister("Customers", listOf("Customer name", "Phone", "Email", "Address"), { page = "more" })
+                            "suppliers" -> LocalRegister("Suppliers", listOf("Supplier name", "Contact", "Parts supplied", "Notes"), { page = "more" })
+                            "projects" -> LocalRegister("Projects", listOf("Project name", "Customer", "Deadline", "Notes"), { page = "more" })
+                            "more" -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                PageHeader("Operations", "BUSINESS WORKSPACE", { page = "home" })
+                                listOf("customers" to "Customers", "suppliers" to "Suppliers", "projects" to "Projects", "finance" to "Finance", "inventory" to "Inventory").forEach { option ->
+                                    OutlinedButton(onClick = { page = option.first }, modifier = Modifier.fillMaxWidth()) { Text(option.second) }
                                 }
                             }
                             else -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)) {
@@ -200,6 +227,7 @@ fun Home(
     newJob: () -> Unit,
     openJobs: () -> Unit,
     openAI: () -> Unit,
+    openModule: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val active = jobs.count { it.status != "Completed" }
@@ -241,77 +269,29 @@ fun Home(
         }
 
         item {
-            Card(
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = Panel2)
-            ) {
-                Column(
-                    Modifier.fillMaxWidth().padding(20.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Surface(
-                            color = Emerald.copy(alpha = 0.14f),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text(
-                                "GENLOG PRO",
-                                color = Emerald,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = 1.4.sp,
-                                modifier = Modifier.padding(
-                                    horizontal = 10.dp,
-                                    vertical = 7.dp
-                                )
-                            )
+            val shortcuts = listOf(
+                Triple("New job", Icons.Default.Add, "new"),
+                Triple("Jobs", Icons.Default.Build, "jobs"),
+                Triple("Assets", Icons.Default.Inventory2, "assets"),
+                Triple("Evidence", Icons.Default.CameraAlt, "evidence"),
+                Triple("Parts", Icons.Default.Inventory2, "inventory"),
+                Triple("Reports", Icons.Default.Article, "reports"),
+                Triple("Maintenance", Icons.Default.CheckCircle, "maintenance"),
+                Triple("Workforce", Icons.Default.Person, "workforce"),
+                Triple("More", Icons.Default.MoreHoriz, "more")
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                shortcuts.chunked(3).forEach { group ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        group.forEach { shortcut ->
+                            Card(onClick = { openModule(shortcut.third) }, modifier = Modifier.weight(1f).height(94.dp), colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, Emerald.copy(alpha = 0.3f))) {
+                                Column(Modifier.fillMaxSize().padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                    Icon(shortcut.second, null, tint = Emerald, modifier = Modifier.size(28.dp))
+                                    Spacer(Modifier.height(7.dp))
+                                    Text(shortcut.first, color = White, fontSize = 12.sp)
+                                }
+                            }
                         }
-                        Spacer(Modifier.weight(1f))
-                        Icon(
-                            Icons.Default.Bolt,
-                            contentDescription = null,
-                            tint = Emerald,
-                            modifier = Modifier.size(27.dp)
-                        )
-                    }
-
-                    Spacer(Modifier.height(15.dp))
-
-                    Text(
-                        "THE FIELD.\nUNDER CONTROL.",
-                        color = White,
-                        fontSize = 26.sp,
-                        lineHeight = 30.sp,
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = 0.5.sp
-                    )
-
-                    Spacer(Modifier.height(7.dp))
-
-                    Text(
-                        "Capture work. Track assets. Build a reliable service history.",
-                        color = Muted,
-                        fontSize = 12.sp,
-                        lineHeight = 18.sp
-                    )
-
-                    Spacer(Modifier.height(19.dp))
-
-                    Button(
-                        onClick = newJob,
-                        modifier = Modifier.fillMaxWidth().height(53.dp),
-                        shape = RoundedCornerShape(13.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Emerald,
-                            contentColor = Dark
-                        )
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            "NEW JOB",
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = 1.sp
-                        )
                     }
                 }
             }
@@ -1025,6 +1005,45 @@ fun TeamAssignment(job: Job) {
                 saved = true
             }) { Text(if (saved) "Assignment saved" else "Save assignment") }
             Text("Local assignment only. Team account synchronisation is not connected.", color = Muted, fontSize = 11.sp)
+        }
+    }
+}
+
+@Composable
+fun LocalRegister(title: String, fields: List<String>, back: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = context.getSharedPreferences("genlog_registers", android.content.Context.MODE_PRIVATE)
+    var entries by remember(title) { mutableStateOf<List<String>>(runCatching {
+        val array = JSONArray(prefs.getString(title, "[]") ?: "[]")
+        (0 until array.length()).map { array.getString(it) }
+    }.getOrDefault(emptyList())) }
+    val values = remember(title) { mutableStateListOf<String>().apply { repeat(fields.size) { add("") } } }
+    fun persist(next: List<String>) {
+        val array = JSONArray()
+        next.forEach { array.put(it) }
+        prefs.edit().putString(title, array.toString()).apply()
+        entries = next
+    }
+    LazyColumn(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item { PageHeader(title, "SAVED ON DEVICE", back) }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                fields.forEachIndexed { index, field ->
+                    OutlinedTextField(values[index], { values[index] = it }, label = { Text(field) }, modifier = Modifier.fillMaxWidth())
+                }
+                Button(enabled = values.first().isNotBlank(), onClick = {
+                    persist(listOf(fields.mapIndexed { index, field -> field + ": " + values[index].trim() }.joinToString("\n")) + entries)
+                    values.indices.forEach { values[it] = "" }
+                }) { Text("Save record") }
+            }
+        }
+        items(entries.size) { index ->
+            Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                    Text(entries[index], color = White)
+                    TextButton(onClick = { persist(entries.filterIndexed { i, _ -> i != index }) }) { Text("Remove") }
+                }
+            }
         }
     }
 }
