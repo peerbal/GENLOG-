@@ -13,7 +13,9 @@
 
     <application
         android:allowBackup="true"
-        android:label="GENLOG"
+        android:label="GENLOG PRO"
+        android:icon="@drawable/genlog_brand"
+        android:roundIcon="@drawable/genlog_brand"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 
