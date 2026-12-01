@@ -632,6 +632,7 @@ fun PageHeader(
 fun ReportExport(job: Job) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var result by remember { mutableStateOf("") }
+    var exported by remember(job.id) { mutableStateOf<android.net.Uri?>(null) }
     val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.wordprocessingml.document")
     ) { uri ->
@@ -662,18 +663,30 @@ fun ReportExport(job: Job) {
                             android.graphics.BitmapFactory.decodeFile(photo.absolutePath, opts)
                             val width = 4572000L
                             val height = (width * opts.outHeight.coerceAtLeast(1) / opts.outWidth.coerceAtLeast(1)).coerceAtMost(5486400L)
-                            body += "<w:p><w:r><w:t>" + escape(photo.nameWithoutExtension) + "</w:t></w:r></w:p>"
+                            body += "<w:p><w:r><w:t>" + escape(context.getSharedPreferences("genlog_evidence", android.content.Context.MODE_PRIVATE).getStringSet(job.id, emptySet<String>())?.firstOrNull { it.endsWith(" | " + photo.name) }?.substringBeforeLast(" | ") ?: photo.nameWithoutExtension) + "</w:t></w:r></w:p>"
                             body += """<w:p><w:r><w:drawing><wp:inline><wp:extent cx="$width" cy="$height"/><wp:docPr id="$id" name="Evidence $id"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="$id" name="$name"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rId$id"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="$width" cy="$height"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>"""
                         }
                         entry("word/_rels/document.xml.rels", """<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">""" + rels.toString() + "</Relationships>")
                         entry("word/document.xml", """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>""" + body + "</w:body></w:document>")
                     }
                 } ?: error("Cannot open destination")
-                "Word report saved"
+                exported = uri
+                "Word report saved — ready to open or share"
             }.getOrElse { "Export failed: " + (it.message ?: "Unknown error") }
         }
     }
     OutlinedButton(onClick = { launcher.launch("GENLOG-" + job.id.take(8) + ".docx") }) { Text("Export Word report") }
+    exported?.let { uri ->
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = {
+                runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.openxmlformats-officedocument.wordprocessingml.document").addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)) }.onFailure { result = "Install Microsoft Word or another DOCX viewer, or share the file." }
+            }) { Text("Open Word") }
+            OutlinedButton(onClick = {
+                val intent = android.content.Intent(android.content.Intent.ACTION_SEND).setType("application/vnd.openxmlformats-officedocument.wordprocessingml.document").putExtra(android.content.Intent.EXTRA_STREAM, uri).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                runCatching { context.startActivity(android.content.Intent.createChooser(intent, "Share Word report")) }.onFailure { result = "Unable to share report" }
+            }) { Text("Share report") }
+        }
+    }
     if (result.isNotBlank()) Text(result, color = Muted, fontSize = 12.sp)
 }
 
@@ -796,6 +809,11 @@ fun LocationCapture(job: Job) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = context.getSharedPreferences("genlog_location", android.content.Context.MODE_PRIVATE)
     var location by remember(job.id) { mutableStateOf(prefs.getString(job.id, "") ?: "") }
+    DisposableEffect(job.id) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { p, key -> if (key == job.id) location = p.getString(job.id, "") ?: "" }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
     var message by remember { mutableStateOf("") }
     fun capture() {
         val manager = context.getSystemService(android.content.Context.LOCATION_SERVICE) as android.location.LocationManager
@@ -826,7 +844,7 @@ fun LocationCapture(job: Job) {
         Text(location, color = Muted, fontSize = 12.sp)
         OutlinedButton(onClick = {
             val coordinates = location.substringBefore(" | ").replace(" ", "")
-            runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("geo:" + coordinates + "?q=" + coordinates))) }.onFailure { message = "No map application available" }
+            runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("geo:" + coordinates + "?q=" + coordinates))) }.onFailure { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com/maps/search/?api=1&query=" + coordinates))) }.onFailure { message = "No map application or browser available" } }
         }) { Text("Open location on map") }
     }
     if (message.isNotBlank()) Text(message, color = Muted, fontSize = 12.sp)
