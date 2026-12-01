@@ -356,6 +356,7 @@ fun Home(
             }
         }
 
+        item { BusinessOverview(jobs) }
         item { SectionTitle("YOUR WORKSPACE", "Tools for the next job") }
 
         item {
@@ -918,6 +919,26 @@ fun JobCosting(job: Job) {
             OutlinedButton(enabled = valid && total.isFinite(), onClick = {
                 prefs.edit().putString(job.id + "_hours", hours).putString(job.id + "_rate", rate).putString(job.id + "_materials", materials).putString(job.id + "_travel", travel).apply()
             }) { Text("Save estimate") }
+        }
+    }
+}
+
+@Composable
+fun BusinessOverview(jobs: List<Job>) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = context.getSharedPreferences("genlog_costing", android.content.Context.MODE_PRIVATE)
+    fun amount(id: String, field: String): Double = prefs.getString(id + "_" + field, "")?.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 } ?: 0.0
+    val estimated = jobs.sumOf { job -> amount(job.id, "hours") * amount(job.id, "rate") + amount(job.id, "materials") + amount(job.id, "travel") }
+    val completed = jobs.count { it.status == "Completed" }
+    val ratio = if (jobs.isEmpty()) 0f else completed.toFloat() / jobs.size
+    Card(colors = CardDefaults.cardColors(containerColor = Panel2), shape = RoundedCornerShape(20.dp)) {
+        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("BUSINESS INTELLIGENCE", color = Gold, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text("R " + String.format(java.util.Locale.US, "%,.2f", estimated), color = White, fontSize = 26.sp, fontWeight = FontWeight.Black)
+            Text("Total saved job estimates • not revenue or profit", color = Muted, fontSize = 11.sp)
+            LinearProgressIndicator(progress = { ratio }, modifier = Modifier.fillMaxWidth(), color = Gold, trackColor = Panel)
+            Text("$completed of ${jobs.size} jobs completed", color = Muted)
+            Text("${jobs.map { it.equipment.trim() }.filter { it.isNotBlank() }.distinct().size} equipment names recorded", color = Muted)
         }
     }
 }
