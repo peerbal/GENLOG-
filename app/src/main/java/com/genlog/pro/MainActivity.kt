@@ -5,6 +5,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -648,7 +650,7 @@ fun ReportExport(job: Job) {
                         fun escape(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
                         entry("[Content_Types].xml", """<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>""")
                         entry("_rels/.rels", """<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>""")
-                        val lines = listOf("GENLOG PRO | SERVICE REPORT", "Job: " + job.title, "Reference: " + job.id, "Date: " + job.date, "Customer: " + job.customer, "Equipment: " + job.equipment, "Status: " + job.status, "Location: " + (context.getSharedPreferences("genlog_location", android.content.Context.MODE_PRIVATE).getString(job.id, "Not captured") ?: "Not captured"), "Work description", job.description, "Parts and materials", job.parts)
+                        val lines = listOf("GENLOG PRO | SERVICE REPORT", "Job: " + job.title, "Reference: " + job.id, "Date: " + job.date, "Customer: " + job.customer, "Equipment: " + job.equipment, "Status: " + job.status, "Location: " + (context.getSharedPreferences("genlog_location", android.content.Context.MODE_PRIVATE).getString(job.id, "Not captured") ?: "Not captured"), "Work description", job.description, "Parts and materials", job.parts, "Next service due (running hours): " + (context.getSharedPreferences("genlog_maintenance", android.content.Context.MODE_PRIVATE).getString(job.id + "_due_hours", "")?.takeIf { it.isNotBlank() }?.let { "$it h" } ?: "Not recorded"), "Maintenance requirements", context.getSharedPreferences("genlog_maintenance", android.content.Context.MODE_PRIVATE).getString(job.id + "_notes", "").orEmpty())
                         var body = lines.flatMap { it.lines() }.joinToString("") { "<w:p><w:r><w:t xml:space=\"preserve\">" + escape(it) + "</w:t></w:r></w:p>" }
                         val photos = java.io.File(context.filesDir, "evidence/" + job.id).listFiles()?.filter { it.isFile && it.extension == "jpg" }?.sortedBy { it.name } ?: emptyList()
                         val rels = StringBuilder()
@@ -1043,19 +1045,18 @@ fun BusinessOverview(jobs: List<Job>) {
 fun MaintenanceSchedule(job: Job) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = context.getSharedPreferences("genlog_maintenance", android.content.Context.MODE_PRIVATE)
-    var due by remember(job.id) { mutableStateOf(prefs.getString(job.id + "_due", "") ?: "") }
+    var due by remember(job.id) { mutableStateOf(prefs.getString(job.id + "_due_hours", "") ?: "") }
     var notes by remember(job.id) { mutableStateOf(prefs.getString(job.id + "_notes", "") ?: "") }
     var saved by remember(job.id) { mutableStateOf(false) }
-    val date = runCatching { java.time.LocalDate.parse(due) }.getOrNull()
-    val days = date?.let { java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.now(), it) }
+    val dueHours = due.toLongOrNull()?.takeIf { it >= 0 }
     Card(colors = CardDefaults.cardColors(containerColor = Panel2)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("PREVENTIVE MAINTENANCE", color = Emerald, fontWeight = FontWeight.Bold)
-            OutlinedTextField(due, { due = it; saved = false }, label = { Text("Next service date (YYYY-MM-DD)") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(due, { if (it.all { c -> c in '0'..'9' }) { due = it; saved = false } }, label = { Text("Next service due (running hours)") }, suffix = { Text("h") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(notes, { notes = it; saved = false }, label = { Text("Maintenance requirements") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
-            if (days != null) Text(when { days < 0 -> "Overdue by ${-days} days"; days == 0L -> "Service due today"; else -> "Service due in $days days" }, color = Emerald)
-            OutlinedButton(enabled = date != null, onClick = {
-                prefs.edit().putString(job.id + "_due", due).putString(job.id + "_notes", notes).apply()
+            if (dueHours != null) Text("Service due at $dueHours running hours", color = Emerald)
+            OutlinedButton(enabled = dueHours != null, onClick = {
+                prefs.edit().putString(job.id + "_due_hours", due).putString(job.id + "_notes", notes).apply()
                 saved = true
             }) { Text(if (saved) "Schedule saved" else "Save maintenance schedule") }
         }
