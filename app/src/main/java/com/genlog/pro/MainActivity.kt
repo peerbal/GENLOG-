@@ -14,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -681,55 +682,112 @@ fun EvidenceCapture(job: Job) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = context.getSharedPreferences("genlog_evidence", android.content.Context.MODE_PRIVATE)
     val stages = listOf("Arrival", "Before", "During", "After", "Parts", "Departure")
-    var stage by remember { mutableStateOf("Before") }
+    var stage by remember(job.id) { mutableStateOf("Before") }
     var message by remember { mutableStateOf("") }
-    var records by remember(job.id) { mutableStateOf<List<String>>(prefs.getStringSet(job.id, emptySet<String>())?.toList()?.sortedDescending() ?: emptyList<String>()) }
-    val capture = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.TakePicturePreview()
-    ) { bitmap ->
-        if (bitmap != null) {
-            message = runCatching {
-                val stamp = java.time.Instant.now().toString()
-                val dir = java.io.File(context.filesDir, "evidence/" + job.id).apply { mkdirs() }
-                val file = java.io.File(dir, stage + "-" + System.currentTimeMillis() + ".jpg")
-                val marked = bitmap.copy(android.graphics.Bitmap.Config.ARGB_8888, true)
-                val canvas = android.graphics.Canvas(marked)
-                val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-                paint.color = android.graphics.Color.BLACK
-                canvas.drawRect(0f, (marked.height - 45).coerceAtLeast(0).toFloat(), marked.width.toFloat(), marked.height.toFloat(), paint)
-                paint.color = android.graphics.Color.WHITE
-                paint.textSize = (marked.width / 30f).coerceAtLeast(8f)
-                canvas.drawText("GENLOG | " + stage, 5f, marked.height - 25f, paint)
-                canvas.drawText(stamp, 5f, marked.height - 8f, paint)
-                file.outputStream().use { if (!marked.compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, it)) error("Image encoding failed") }
-                val next = records + (stamp + " | " + stage + " | " + file.name)
-                prefs.edit().putStringSet(job.id, next.toSet()).apply()
-                records = next.sortedDescending()
-                "Evidence saved on device"
-            }.getOrElse { "Capture failed: " + it.message }
-        }
+    var open by remember { mutableStateOf(false) }
+    var records by remember(job.id) { mutableStateOf(prefs.getStringSet(job.id, emptySet<String>())?.toList()?.sortedDescending() ?: emptyList()) }
+    val permission = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        open = grants[android.Manifest.permission.CAMERA] == true || context.checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (!open) message = "Camera permission denied"
     }
-    val permission = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) runCatching { capture.launch(null) }.onFailure { message = "Camera unavailable" }
-        else message = "Camera permission denied"
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("PHOTO EVIDENCE", color = Emerald, fontWeight = FontWeight.Bold)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            stages.forEach { option ->
-                FilterChip(selected = stage == option, onClick = { stage = option }, label = { Text(option) })
+            stages.forEach { option -> FilterChip(selected = stage == option, onClick = { stage = option }, label = { Text(option) }) }
+        }
+        Button(onClick = { permission.launch(arrayOf(android.Manifest.permission.CAMERA, android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION)) }) { Text("Open " + stage + " camera") }
+        Text("${records.size} evidence photos saved", color = Muted)
+        records.forEach { record ->
+            val file = java.io.File(context.filesDir, "evidence/" + job.id + "/" + record.substringAfterLast(" | "))
+            val bitmap = remember(record) { android.graphics.BitmapFactory.Options().let { opts -> opts.inSampleSize = 8; android.graphics.BitmapFactory.decodeFile(file.absolutePath, opts) } }
+            if (bitmap != null) Image(bitmap.asImageBitmap(), contentDescription = "Saved evidence", modifier = Modifier.fillMaxWidth().height(140.dp))
+            Text(record.substringBeforeLast(" | "), color = Muted, fontSize = 11.sp)
+        }
+        if (message.isNotBlank()) Text(message, color = White)
+    }
+    if (open) {
+        androidx.compose.ui.window.Dialog(onDismissRequest = { open = false }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+            var camera by remember { mutableStateOf<android.hardware.Camera?>(null) }
+            var busy by remember { mutableStateOf(false) }
+            var point by remember { mutableStateOf<android.location.Location?>(null) }
+            val manager = context.getSystemService(android.content.Context.LOCATION_SERVICE) as android.location.LocationManager
+            DisposableEffect(Unit) {
+                val listener = object : android.location.LocationListener {
+                    override fun onLocationChanged(location: android.location.Location) { point = location }
+                    override fun onProviderEnabled(provider: String) {}
+                    override fun onProviderDisabled(provider: String) {}
+                    override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
+                }
+                listOf(android.location.LocationManager.GPS_PROVIDER, android.location.LocationManager.NETWORK_PROVIDER).forEach { provider ->
+                    runCatching { manager.requestLocationUpdates(provider, 1000L, 0f, listener, android.os.Looper.getMainLooper()) }
+                }
+                onDispose { runCatching { manager.removeUpdates(listener) }; runCatching { camera?.release() }; camera = null }
+            }
+            Column(Modifier.fillMaxSize().background(Dark).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("GENLOG CAMERA | " + stage, color = Emerald, fontWeight = FontWeight.Bold)
+                androidx.compose.ui.viewinterop.AndroidView(factory = { ctx ->
+                    android.view.SurfaceView(ctx).apply {
+                        holder.addCallback(object : android.view.SurfaceHolder.Callback {
+                            override fun surfaceCreated(holder: android.view.SurfaceHolder) {
+                                runCatching {
+                                    val c = android.hardware.Camera.open()
+                                    camera = c
+                                    c.setDisplayOrientation(90)
+                                    val p = c.parameters
+                                    p.setRotation(90)
+                                    if (p.supportedFocusModes.contains(android.hardware.Camera.Parameters.FOCUS_MODE_CONTINUOUS_PICTURE)) p.focusMode = android.hardware.Camera.Parameters.FOCUS_MODE_CONTINUOUS_PICTURE
+                                    c.parameters = p
+                                    c.setPreviewDisplay(holder)
+                                    c.startPreview()
+                                }.onFailure { message = "Camera unavailable: " + it.message }
+                            }
+                            override fun surfaceChanged(holder: android.view.SurfaceHolder, format: Int, width: Int, height: Int) {}
+                            override fun surfaceDestroyed(holder: android.view.SurfaceHolder) { runCatching { camera?.release() }; camera = null }
+                        })
+                    }
+                }, modifier = Modifier.weight(1f).fillMaxWidth())
+                Text(if (point == null) "Waiting for GPS / location permission" else "GPS accuracy: ${point?.accuracy} m", color = White)
+                Text("${records.size} photos saved", color = Emerald)
+                if (message.isNotBlank()) Text(message, color = White)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Button(enabled = !busy && camera != null, onClick = {
+                        val c = camera
+                        val now = java.time.ZonedDateTime.now()
+                        val fix = point?.takeIf { kotlin.math.abs(System.currentTimeMillis() - it.time) < 30000L }
+                        val coords = fix?.let { "${it.latitude}, ${it.longitude} | accuracy ${it.accuracy} m" } ?: "GPS unavailable"
+                        busy = true
+                        runCatching {
+                            c?.takePicture(null, null, android.hardware.Camera.PictureCallback { data, source ->
+                                message = runCatching {
+                                    val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = 2 }
+                                    val original = android.graphics.BitmapFactory.decodeByteArray(data, 0, data.size, opts) ?: error("Invalid image")
+                                    val marked = original.copy(android.graphics.Bitmap.Config.ARGB_8888, true)
+                                    val canvas = android.graphics.Canvas(marked)
+                                    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+                                    val size = marked.width / 42f
+                                    paint.color = android.graphics.Color.BLACK
+                                    canvas.drawRect(0f, marked.height - size * 4.5f, marked.width.toFloat(), marked.height.toFloat(), paint)
+                                    paint.color = android.graphics.Color.WHITE
+                                    paint.textSize = size
+                                    listOf("GENLOG | " + stage, now.format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss XXX")), coords).forEachIndexed { i, line -> canvas.drawText(line, size / 2, marked.height - size * (3-i), paint) }
+                                    val dir = java.io.File(context.filesDir, "evidence/" + job.id).apply { mkdirs() }
+                                    val file = java.io.File(dir, stage + "-" + UUID.randomUUID() + ".jpg")
+                                    file.outputStream().use { check(marked.compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, it)) }
+                                    original.recycle(); marked.recycle()
+                                    records = (records + (now.toString() + " | " + stage + " | " + coords + " | " + file.name)).sortedDescending()
+                                    prefs.edit().putStringSet(job.id, records.toSet()).apply()
+                                    if (fix != null) context.getSharedPreferences("genlog_location", android.content.Context.MODE_PRIVATE).edit().putString(job.id, coords).apply()
+                                    "Photo saved"
+                                }.getOrElse { "Capture failed: " + it.message }
+                                busy = false
+                                runCatching { source.startPreview() }
+                            })
+                        }.onFailure { busy = false; message = "Capture failed: " + it.message }
+                    }) { Text("Take photo") }
+                    OutlinedButton(enabled = !busy, onClick = { open = false }) { Text("Done") }
+                }
             }
         }
-        OutlinedButton(onClick = {
-            if (context.checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                runCatching { capture.launch(null) }.onFailure { message = "Camera unavailable" }
-            } else permission.launch(android.Manifest.permission.CAMERA)
-        }) { Text("Capture " + stage + " photo") }
-        Text(records.size.toString() + " evidence photos saved", color = Muted, fontSize = 12.sp)
-        records.take(5).forEach { Text(it.substringBeforeLast(" | "), color = Muted, fontSize = 10.sp) }
-        if (message.isNotBlank()) Text(message, color = White, fontSize = 12.sp)
     }
 }
 
