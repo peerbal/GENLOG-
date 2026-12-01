@@ -48,6 +48,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             var jobs by remember { mutableStateOf(saved) }
             var page by remember { mutableStateOf("home") }
+            var expandedJob by remember { mutableStateOf<String?>(null) }
             fun save(next: List<Job>) {
                 val a = JSONArray()
                 next.forEach { j -> a.put(JSONObject().put("id",j.id).put("title",j.title).put("customer",j.customer).put("equipment",j.equipment).put("date",j.date).put("status",j.status).put("description",j.description).put("parts",j.parts)) }
@@ -83,13 +84,16 @@ class MainActivity : ComponentActivity() {
                                 item { PageHeader("Service records", "SAVED ON DEVICE", { page = "home" }) }
                                 item { Button(onClick = { page = "new" }) { Text("New job") } }
                                 items(jobs, key = { it.id }) { job ->
-                                    JobCard(job) { save(jobs.map { if (it.id == job.id) it.copy(status = if (it.status == "Completed") "In Progress" else "Completed") else it }) }
+                                    JobCard(job) { expandedJob = if (expandedJob == job.id) null else job.id }
+                                    if (expandedJob == job.id) {
+                                    JobEditor(job) { updated -> save(jobs.map { if (it.id == updated.id) updated else it }) }
                                     if (job.description.isNotBlank()) Text(job.description, color = White)
                                     if (job.parts.isNotBlank()) Text("Parts: " + job.parts, color = Muted)
                                     LocationCapture(job)
                                     EvidenceCapture(job)
                                     ReportExport(job)
-                                    Text("Tap record to toggle completion", color = Muted, fontSize = 11.sp)
+                                    OutlinedButton(onClick = { save(jobs.map { if (it.id == job.id) it.copy(status = if (it.status == "Completed") "In Progress" else "Completed") else it }) }) { Text(if (job.status == "Completed") "Reopen job" else "Complete job") }
+                                    }
                                 }
                             }
                             "assets" -> LazyColumn(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -865,6 +869,27 @@ fun NexusChat() {
     if (answer.isNotBlank()) {
         Card(colors = CardDefaults.cardColors(containerColor = Panel2)) {
             Text(answer, color = White, modifier = Modifier.padding(16.dp))
+        }
+    }
+}
+
+@Composable
+fun JobEditor(job: Job, onSave: (Job) -> Unit) {
+    var title by remember(job.id) { mutableStateOf(job.title) }
+    var customer by remember(job.id) { mutableStateOf(job.customer) }
+    var equipment by remember(job.id) { mutableStateOf(job.equipment) }
+    var description by remember(job.id) { mutableStateOf(job.description) }
+    var parts by remember(job.id) { mutableStateOf(job.parts) }
+    Card(colors = CardDefaults.cardColors(containerColor = Panel2), shape = RoundedCornerShape(18.dp)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("SERVICE WORK PACK", color = Gold, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text("REF " + job.id.take(8).uppercase(), color = Muted, fontSize = 11.sp)
+            OutlinedTextField(title, { title = it }, label = { Text("Job title") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(customer, { customer = it }, label = { Text("Customer") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(equipment, { equipment = it }, label = { Text("Equipment") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(description, { description = it }, label = { Text("Work performed") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
+            OutlinedTextField(parts, { parts = it }, label = { Text("Parts and materials") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+            Button(enabled = title.isNotBlank(), onClick = { onSave(job.copy(title = title.trim(), customer = customer, equipment = equipment, description = description, parts = parts)) }, modifier = Modifier.fillMaxWidth()) { Text("Save changes") }
         }
     }
 }
