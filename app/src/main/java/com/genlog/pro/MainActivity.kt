@@ -87,6 +87,7 @@ class MainActivity : ComponentActivity() {
                                     JobCard(job) { expandedJob = if (expandedJob == job.id) null else job.id }
                                     if (expandedJob == job.id) {
                                     JobEditor(job) { updated -> save(jobs.map { if (it.id == updated.id) updated else it }) }
+                                    JobCosting(job)
                                     if (job.description.isNotBlank()) Text(job.description, color = White)
                                     if (job.parts.isNotBlank()) Text("Parts: " + job.parts, color = Muted)
                                     LocationCapture(job)
@@ -890,6 +891,33 @@ fun JobEditor(job: Job, onSave: (Job) -> Unit) {
             OutlinedTextField(description, { description = it }, label = { Text("Work performed") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
             OutlinedTextField(parts, { parts = it }, label = { Text("Parts and materials") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
             Button(enabled = title.isNotBlank(), onClick = { onSave(job.copy(title = title.trim(), customer = customer, equipment = equipment, description = description, parts = parts)) }, modifier = Modifier.fillMaxWidth()) { Text("Save changes") }
+        }
+    }
+}
+
+@Composable
+fun JobCosting(job: Job) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = context.getSharedPreferences("genlog_costing", android.content.Context.MODE_PRIVATE)
+    var hours by remember(job.id) { mutableStateOf(prefs.getString(job.id + "_hours", "") ?: "") }
+    var rate by remember(job.id) { mutableStateOf(prefs.getString(job.id + "_rate", "") ?: "") }
+    var materials by remember(job.id) { mutableStateOf(prefs.getString(job.id + "_materials", "") ?: "") }
+    var travel by remember(job.id) { mutableStateOf(prefs.getString(job.id + "_travel", "") ?: "") }
+    val values = listOf(hours, rate, materials, travel).map { if (it.isBlank()) 0.0 else it.toDoubleOrNull() }
+    val valid = values.all { it != null && it.isFinite() && it >= 0 }
+    val total = if (valid) (values[0] ?: 0.0) * (values[1] ?: 0.0) + (values[2] ?: 0.0) + (values[3] ?: 0.0) else 0.0
+    Card(colors = CardDefaults.cardColors(containerColor = Panel2)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("JOB COST ESTIMATE", color = Gold, fontWeight = FontWeight.Bold)
+            OutlinedTextField(hours, { hours = it }, label = { Text("Labour hours") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(rate, { rate = it }, label = { Text("Hourly rate (ZAR)") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(materials, { materials = it }, label = { Text("Materials (ZAR)") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(travel, { travel = it }, label = { Text("Travel and other costs (ZAR)") }, modifier = Modifier.fillMaxWidth())
+            Text(if (valid && total.isFinite()) "R " + String.format(java.util.Locale.US, "%,.2f", total) else "Enter valid non-negative amounts", color = Gold, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text("Estimate only • excludes tax unless included in entered costs", color = Muted, fontSize = 11.sp)
+            OutlinedButton(enabled = valid && total.isFinite(), onClick = {
+                prefs.edit().putString(job.id + "_hours", hours).putString(job.id + "_rate", rate).putString(job.id + "_materials", materials).putString(job.id + "_travel", travel).apply()
+            }) { Text("Save estimate") }
         }
     }
 }
