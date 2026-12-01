@@ -90,6 +90,7 @@ class MainActivity : ComponentActivity() {
                                     JobCosting(job)
                                     MaintenanceSchedule(job)
                                     CustomerApproval(job)
+                                    TeamAssignment(job)
                                     if (job.description.isNotBlank()) Text(job.description, color = White)
                                     if (job.parts.isNotBlank()) Text("Parts: " + job.parts, color = Muted)
                                     LocationCapture(job)
@@ -998,6 +999,32 @@ fun CustomerApproval(job: Job) {
                 if (job.status != "Completed") Text("Complete the job before recording approval.", color = Muted)
                 Text("Local acknowledgement only; identity is not independently verified.", color = Muted, fontSize = 11.sp)
             }
+        }
+    }
+}
+
+@Composable
+fun TeamAssignment(job: Job) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = context.getSharedPreferences("genlog_teams", android.content.Context.MODE_PRIVATE)
+    var technician by remember(job.id) { mutableStateOf(prefs.getString(job.id + "_technician", "") ?: "") }
+    var priority by remember(job.id) { mutableStateOf(prefs.getString(job.id + "_priority", "Normal") ?: "Normal") }
+    var saved by remember(job.id) { mutableStateOf(false) }
+    Card(colors = CardDefaults.cardColors(containerColor = Panel2)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("TEAM ASSIGNMENT", color = Gold, fontWeight = FontWeight.Bold)
+            OutlinedTextField(technician, { technician = it; saved = false }, label = { Text("Assigned technician") }, modifier = Modifier.fillMaxWidth())
+            Text("Job priority", color = Muted)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("Normal", "High", "Urgent").forEach { level ->
+                    FilterChip(selected = priority == level, onClick = { priority = level; saved = false }, label = { Text(level) })
+                }
+            }
+            OutlinedButton(onClick = {
+                prefs.edit().putString(job.id + "_technician", technician.trim()).putString(job.id + "_priority", priority).apply()
+                saved = true
+            }) { Text(if (saved) "Assignment saved" else "Save assignment") }
+            Text("Local assignment only. Team account synchronisation is not connected.", color = Muted, fontSize = 11.sp)
         }
     }
 }
