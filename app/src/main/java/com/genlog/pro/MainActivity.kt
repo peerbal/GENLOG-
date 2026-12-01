@@ -777,14 +777,38 @@ fun EvidenceCapture(job: Job) {
                                     val marked = original.copy(android.graphics.Bitmap.Config.ARGB_8888, true)
                                     val canvas = android.graphics.Canvas(marked)
                                     val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-                                    val size = marked.width / 42f
-                                    paint.color = android.graphics.Color.BLACK
-                                    canvas.drawRect(0f, marked.height - size * 4.5f, marked.width.toFloat(), marked.height.toFloat(), paint)
-                                    paint.color = android.graphics.Color.WHITE
-                                    paint.textSize = size
-                                    listOf("GENLOG | " + stage, now.format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss XXX")), coords).forEachIndexed { i, line -> canvas.drawText(line, size / 2, marked.height - size * (3-i), paint) }
+                                    val size = marked.width / 43f
+                                    val id = UUID.randomUUID().toString()
+                                    val technician = context.getSharedPreferences("genlog_teams", android.content.Context.MODE_PRIVATE).getString(job.id + "_technician", "").orEmpty()
+                                    val company = context.getSharedPreferences("genlog_brand", android.content.Context.MODE_PRIVATE).getString("company", "").orEmpty()
+                                    val green = android.graphics.Color.rgb(32, 239, 131)
+                                    val navy = android.graphics.Color.argb(220, 7, 16, 25)
+                                    val left = size
+                                    val bottom = marked.height - size
+                                    val top = bottom - size * 12
+                                    paint.color = navy
+                                    canvas.drawRoundRect(left, top, marked.width - size, bottom, size / 2, size / 2, paint)
+                                    fun line(value: String, y: Float, font: Float, color: Int, bold: Boolean = false) {
+                                        paint.color = color
+                                        paint.textSize = font
+                                        paint.typeface = if (bold) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
+                                        val text = android.text.TextUtils.ellipsize(value, android.text.TextPaint(paint), marked.width - size * 4, android.text.TextUtils.TruncateAt.END).toString()
+                                        canvas.drawText(text, left + size, y, paint)
+                                    }
+                                    line("GENLOG PRO  /  FIELD EVIDENCE", top + size * 1.4f, size, green, true)
+                                    line(company.ifBlank { "GENLOG PRO" }, top + size * 2.7f, size, android.graphics.Color.WHITE, true)
+                                    paint.color = green
+                                    canvas.drawRect(left, top + size * 3, marked.width - size, top + size * 3.12f, paint)
+                                    line(now.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss")), top + size * 5.4f, size * 2.2f, green, true)
+                                    line(now.format(java.time.format.DateTimeFormatter.ofPattern("EEE, dd MMM yyyy XXX")), top + size * 6.6f, size, android.graphics.Color.WHITE)
+                                    line(coords, top + size * 7.8f, size * 0.85f, android.graphics.Color.WHITE)
+                                    line(fix?.takeIf { it.hasAltitude() }?.let { "GPS altitude: " + String.format(java.util.Locale.US, "%.0f m", it.altitude) } ?: "Altitude unavailable", top + size * 8.9f, size * 0.85f, android.graphics.Color.WHITE)
+                                    line(stage + "  |  Job " + job.id.take(8).uppercase(), top + size * 10f, size, green, true)
+                                    line("Technician: " + technician.ifBlank { "Not assigned" } + "  |  ID " + id.take(8), top + size * 11.2f, size * 0.8f, android.graphics.Color.WHITE)
                                     val dir = java.io.File(context.filesDir, "evidence/" + job.id).apply { mkdirs() }
-                                    val file = java.io.File(dir, stage + "-" + UUID.randomUUID() + ".jpg")
+                                    val originals = java.io.File(dir, "originals").apply { mkdirs() }
+                                    java.io.File(originals, stage + "-" + id + ".jpg").writeBytes(data)
+                                    val file = java.io.File(dir, stage + "-" + id + ".jpg")
                                     file.outputStream().use { check(marked.compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, it)) }
                                     original.recycle(); marked.recycle()
                                     records = (records + (now.toString() + " | " + stage + " | " + coords + " | " + file.name)).sortedDescending()
