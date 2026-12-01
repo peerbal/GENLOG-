@@ -15,6 +15,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
@@ -27,13 +28,13 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-private val Dark = Color(0xFF071019)
-private val Panel = Color(0xFF101F29)
-private val Panel2 = Color(0xFF182E39)
-private val Emerald = Color(0xFF20EF83)
-private val White = Color(0xFFF3F7FA)
-private val Muted = Color(0xFF91A5B2)
-private val Green = Color(0xFF36D9B5)
+private val Dark = Color(0xFF0D1424)
+private val Panel = Color(0xFF182337)
+private val Panel2 = Color(0xFF202D43)
+private val Emerald = Color(0xFF8AB4FF)
+private val White = Color(0xFFF5F7FC)
+private val Muted = Color(0xFFB0BED1)
+private val Green = Color(0xFF54C9A0)
 
 data class Job(val id: String, val title: String, val customer: String, val equipment: String, val date: String, val status: String, val description: String = "", val parts: String = "")
 
@@ -58,7 +59,7 @@ class MainActivity : ComponentActivity() {
                 prefs.edit().putString("jobs",a.toString()).apply()
                 jobs = next
             }
-            MaterialTheme(colorScheme = darkColorScheme(primary = Emerald, background = Dark, surface = Panel)) {
+            MaterialTheme(colorScheme = darkColorScheme(primary = Emerald, onPrimary = Dark, secondary = Green, background = Dark, onBackground = White, surface = Panel, onSurface = White, surfaceVariant = Panel2, onSurfaceVariant = Muted, outline = Color(0xFF53647E), outlineVariant = Color(0xFF35445C)), shapes = Shapes(small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(16.dp), large = RoundedCornerShape(22.dp))) {
                 Surface(Modifier.fillMaxSize(), color = Dark) {
                     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -152,7 +153,7 @@ class MainActivity : ComponentActivity() {
                         }
                         NavigationBar(containerColor = Panel, contentColor = White) {
                             listOf(Triple("home", "Home", Icons.Default.Home), Triple("jobs", "Jobs", Icons.Default.Build), Triple("ai", "AI", Icons.Default.Psychology), Triple("assets", "Assets", Icons.Default.Inventory2)).forEach { tab ->
-                                NavigationBarItem(selected = page == tab.first || (page == "new" && tab.first == "jobs"), onClick = { page = tab.first }, icon = { Icon(tab.third, contentDescription = tab.second) }, label = { Text(tab.second) }, colors = NavigationBarItemDefaults.colors(selectedIconColor = Emerald, selectedTextColor = Emerald, indicatorColor = Panel2, unselectedIconColor = Muted, unselectedTextColor = Muted))
+                                NavigationBarItem(selected = page == tab.first || (page == "new" && tab.first == "jobs"), onClick = { page = tab.first }, icon = { Icon(tab.third, contentDescription = tab.second) }, label = { Text(tab.second) }, colors = NavigationBarItemDefaults.colors(selectedIconColor = Emerald, selectedTextColor = Emerald, indicatorColor = Color(0xFF304C78), unselectedIconColor = Muted, unselectedTextColor = Muted))
                             }
                         }
                     }
@@ -258,7 +259,7 @@ fun Home(
                     letterSpacing = 2.sp
                 )
                 Text(
-                    "Good morning, technician",
+                    "Your field workspace",
                     color = White,
                     fontSize = 28.sp,
                     fontWeight = FontWeight.ExtraBold
@@ -271,6 +272,16 @@ fun Home(
             }
         }
 
+        item {
+            Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
+                Column(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(Color(0xFF244A83), Color(0xFF263451)))).padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("FIELD OPERATIONS", color = Color(0xFFC5D9FF), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    Text("Ready for the next job?", color = White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                    Text("Capture work, track equipment and create professional reports.", color = White, fontSize = 13.sp)
+                    Button(onClick = newJob, colors = ButtonDefaults.buttonColors(containerColor = White, contentColor = Dark)) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("Create job") }
+                }
+            }
+        }
         item {
             val shortcuts = listOf(
                 Triple("New job", Icons.Default.Add, "new"),
@@ -287,9 +298,9 @@ fun Home(
                 shortcuts.chunked(3).forEach { group ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         group.forEach { shortcut ->
-                            Card(onClick = { openModule(shortcut.third) }, modifier = Modifier.weight(1f).height(94.dp), colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, Emerald.copy(alpha = 0.3f))) {
+                            Card(onClick = { openModule(shortcut.third) }, modifier = Modifier.weight(1f).height(94.dp), colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, Color(0xFF35445C))) {
                                 Column(Modifier.fillMaxSize().padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                                    Icon(shortcut.second, null, tint = Emerald, modifier = Modifier.size(28.dp))
+                                    Surface(color = Color(0xFF304564), shape = RoundedCornerShape(12.dp)) { Icon(shortcut.second, null, tint = Emerald, modifier = Modifier.padding(9.dp).size(23.dp)) }
                                     Spacer(Modifier.height(7.dp))
                                     Text(shortcut.first, color = White, fontSize = 12.sp)
                                 }
@@ -999,7 +1010,7 @@ fun JobCosting(job: Job) {
             OutlinedTextField(revenue, { revenue = it }, label = { Text("Customer charge / revenue (ZAR)") }, modifier = Modifier.fillMaxWidth())
             val income = revenue.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }
             if (valid && total.isFinite() && income != null) {
-                Text("Estimated profit: R " + String.format(java.util.Locale.US, "%,.2f", income - total), color = if (income >= total) Emerald else Color.Red, fontWeight = FontWeight.Bold)
+                Text("Estimated profit: R " + String.format(java.util.Locale.US, "%,.2f", income - total), color = if (income >= total) Green else Color.Red, fontWeight = FontWeight.Bold)
                 Text(if (income > 0) "Profit margin: " + String.format(java.util.Locale.US, "%.1f%%", (income-total)/income*100) else "Profit margin: not applicable", color = White)
             }
             OutlinedTextField(hours, { hours = it }, label = { Text("Labour hours") }, modifier = Modifier.fillMaxWidth())
