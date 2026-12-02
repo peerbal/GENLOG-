@@ -882,6 +882,8 @@ fun EvidenceCapture(job: Job, autoOpen: Boolean = false) {
                                     c.setDisplayOrientation(90)
                                     val p = c.parameters
                                     p.setRotation(90)
+                                    p.supportedPictureSizes?.maxByOrNull { it.width.toLong() * it.height }?.let { p.setPictureSize(it.width, it.height) }
+                                    p.jpegQuality = 100
                                     if (p.supportedFocusModes.contains(android.hardware.Camera.Parameters.FOCUS_MODE_CONTINUOUS_PICTURE)) p.focusMode = android.hardware.Camera.Parameters.FOCUS_MODE_CONTINUOUS_PICTURE
                                     c.parameters = p
                                     c.setPreviewDisplay(holder)
@@ -917,9 +919,9 @@ fun EvidenceCapture(job: Job, autoOpen: Boolean = false) {
                         runCatching {
                             checkNotNull(c).takePicture(null, null, android.hardware.Camera.PictureCallback { data, source ->
                                 message = runCatching {
-                                    val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = 2 }
+                                    val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = 1; inMutable = true; inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888 }
                                     val original = android.graphics.BitmapFactory.decodeByteArray(data, 0, data.size, opts) ?: error("Invalid image")
-                                    val marked = original.copy(android.graphics.Bitmap.Config.ARGB_8888, true)
+                                    val marked = original
                                     val canvas = android.graphics.Canvas(marked)
                                     val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
                                     val size = minOf(marked.width / 43f, marked.height / 15f)
@@ -956,8 +958,8 @@ fun EvidenceCapture(job: Job, autoOpen: Boolean = false) {
                                     val originals = java.io.File(dir, "originals").apply { mkdirs() }
                                     java.io.File(originals, stage + "-" + id + ".jpg").writeBytes(data)
                                     val file = java.io.File(dir, stage + "-" + id + ".jpg")
-                                    file.outputStream().use { check(marked.compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, it)) }
-                                    original.recycle(); marked.recycle()
+                                    file.outputStream().use { check(marked.compress(android.graphics.Bitmap.CompressFormat.JPEG, 100, it)) }
+                                    marked.recycle()
                                     records = (records + (now.toString() + " | " + stage + " | " + coords + " | " + file.name)).sortedDescending()
                                     prefs.edit().putStringSet(job.id, records.toSet()).apply()
                                     if (fix != null) context.getSharedPreferences("genlog_location", android.content.Context.MODE_PRIVATE).edit().putString(job.id, coords).apply()
