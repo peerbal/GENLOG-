@@ -826,7 +826,38 @@ fun EvidenceCapture(job: Job, autoOpen: Boolean = false) {
     }
     if (open) {
         androidx.compose.ui.window.Dialog(onDismissRequest = { open = false }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-            var camera by remember { mutableStateOf<android.hardware.Camera?>(null) }
+            var camera by remember { mutableStateOf<androidx.camera.core.Camera?>(null) }
+            var capture by remember { mutableStateOf<androidx.camera.core.ImageCapture?>(null) }
+            var front by remember { mutableStateOf(false) }
+            val owner = context as androidx.lifecycle.LifecycleOwner
+            val previewView = remember { androidx.camera.view.PreviewView(context).apply { scaleType = androidx.camera.view.PreviewView.ScaleType.FIT_CENTER } }
+            DisposableEffect(front) {
+                val future = androidx.camera.lifecycle.ProcessCameraProvider.getInstance(context)
+                var active = true
+                var preview: androidx.camera.core.Preview? = null
+                var image: androidx.camera.core.ImageCapture? = null
+                future.addListener({
+                    if (active) runCatching {
+                        val provider = future.get()
+                        val pv = androidx.camera.core.Preview.Builder().build()
+                        val ic = androidx.camera.core.ImageCapture.Builder()
+                            .setCaptureMode(androidx.camera.core.ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
+                            .setJpegQuality(100)
+                            .setResolutionSelector(androidx.camera.core.resolutionselector.ResolutionSelector.Builder()
+                                .setResolutionStrategy(androidx.camera.core.resolutionselector.ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY).build())
+                            .build()
+                        preview = pv; image = ic
+                        pv.setSurfaceProvider(previewView.surfaceProvider)
+                        camera = provider.bindToLifecycle(owner, if (front) androidx.camera.core.CameraSelector.DEFAULT_FRONT_CAMERA else androidx.camera.core.CameraSelector.DEFAULT_BACK_CAMERA, pv, ic)
+                        capture = ic
+                    }.onFailure { message = "Camera unavailable: " + it.message }
+                }, androidx.core.content.ContextCompat.getMainExecutor(context))
+                onDispose {
+                    active = false
+                    if (future.isDone) runCatching { preview?.let { future.get().unbind(it) }; image?.let { future.get().unbind(it) } }
+                    camera = null; capture = null
+                }
+            }
             var busy by remember { mutableStateOf(false) }
             var flash by remember { mutableStateOf(false) }
             var tick by remember { mutableStateOf(java.time.ZonedDateTime.now()) }
@@ -868,7 +899,7 @@ fun EvidenceCapture(job: Job, autoOpen: Boolean = false) {
                 listOf(android.location.LocationManager.GPS_PROVIDER, android.location.LocationManager.NETWORK_PROVIDER).forEach { provider ->
                     runCatching { manager.requestLocationUpdates(provider, 1000L, 0f, listener, android.os.Looper.getMainLooper()) }
                 }
-                onDispose { runCatching { manager.removeUpdates(listener) }; runCatching { camera?.release() }; camera = null }
+                onDispose { runCatching { manager.removeUpdates(listener) };  }
             }
             Column(Modifier.fillMaxSize().background(Dark).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("GENLOG CAMERA | " + stage, color = Emerald, fontWeight = FontWeight.Bold)
@@ -876,31 +907,14 @@ fun EvidenceCapture(job: Job, autoOpen: Boolean = false) {
                 Text(tick.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss  •  dd MMM yyyy")), color = White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 Text(point?.let { String.format(java.util.Locale.US, "%.6f, %.6f", it.latitude, it.longitude) } ?: "GPS unavailable", color = Muted)
                 OutlinedButton(enabled = !busy && camera != null, onClick = {
-                    runCatching { val c = checkNotNull(camera); val p = c.parameters; val mode = if (flash) android.hardware.Camera.Parameters.FLASH_MODE_OFF else android.hardware.Camera.Parameters.FLASH_MODE_TORCH; check(p.supportedFlashModes?.contains(mode) == true) { "Flash unavailable" }; p.flashMode = mode; c.parameters = p; flash = !flash }.onFailure { message = it.message ?: "Flash unavailable" }
+                    runCatching { val c = checkNotNull(camera); check(c.cameraInfo.hasFlashUnit()) { "Flash unavailable" }; c.cameraControl.enableTorch(!flash); flash = !flash }.onFailure { message = it.message ?: "Flash unavailable" }
                 }) { Text(if (flash) "Torch on" else "Torch off") }
-                androidx.compose.ui.viewinterop.AndroidView(factory = { ctx ->
-                    android.view.SurfaceView(ctx).apply {
-                        holder.addCallback(object : android.view.SurfaceHolder.Callback {
-                            override fun surfaceCreated(holder: android.view.SurfaceHolder) {
-                                runCatching {
-                                    val c = android.hardware.Camera.open()
-                                    camera = c
-                                    c.setDisplayOrientation(90)
-                                    val p = c.parameters
-                                    p.setRotation(90)
-                                    p.supportedPictureSizes?.maxByOrNull { it.width.toLong() * it.height }?.let { p.setPictureSize(it.width, it.height) }
-                                    p.jpegQuality = 100
-                                    if (p.supportedFocusModes.contains(android.hardware.Camera.Parameters.FOCUS_MODE_CONTINUOUS_PICTURE)) p.focusMode = android.hardware.Camera.Parameters.FOCUS_MODE_CONTINUOUS_PICTURE
-                                    c.parameters = p
-                                    c.setPreviewDisplay(holder)
-                                    c.startPreview()
-                                }.onFailure { message = "Camera unavailable: " + it.message }
-                            }
-                            override fun surfaceChanged(holder: android.view.SurfaceHolder, format: Int, width: Int, height: Int) {}
-                            override fun surfaceDestroyed(holder: android.view.SurfaceHolder) { runCatching { camera?.release() }; camera = null }
-                        })
-                    }
-                }, modifier = Modifier.weight(1f).fillMaxWidth())
+                Row {
+                    TextButton(enabled = !busy, onClick = { front = !front; flash = false }) { Text("Switch camera") }
+                    TextButton(onClick = { camera?.cameraControl?.setZoomRatio(1f) }) { Text("1×") }
+                    TextButton(onClick = { camera?.let { c -> c.cameraControl.setZoomRatio(2f.coerceAtMost(c.cameraInfo.zoomState.value?.maxZoomRatio ?: 1f)) } }) { Text("2×") }
+                }
+                androidx.compose.ui.viewinterop.AndroidView(factory = { previewView }, modifier = Modifier.weight(1f).fillMaxWidth())
                 Text(if (point == null) "Waiting for GPS / location permission" else "GPS accuracy: ${point?.accuracy} m", color = White)
                 Text(address.ifBlank { "Street address unavailable" }, color = Muted, maxLines = 2)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -926,13 +940,19 @@ fun EvidenceCapture(job: Job, autoOpen: Boolean = false) {
                 if (message.isNotBlank()) Text(message, color = White)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Button(enabled = !busy && camera != null, onClick = {
-                        val c = camera
+                        val c = capture
                         val now = java.time.ZonedDateTime.now()
                         val fix = point?.takeIf { kotlin.math.abs(System.currentTimeMillis() - it.time) < 30000L }
                         val coords = fix?.let { "${it.latitude}, ${it.longitude} | accuracy ${it.accuracy} m" } ?: "GPS unavailable"
                         busy = true
                         runCatching {
-                            checkNotNull(c).takePicture(null, null, android.hardware.Camera.PictureCallback { data, source ->
+                            val temp = java.io.File.createTempFile("capture-", ".jpg", context.cacheDir)
+                            checkNotNull(c).targetRotation = previewView.display?.rotation ?: android.view.Surface.ROTATION_0
+                            c.takePicture(androidx.camera.core.ImageCapture.OutputFileOptions.Builder(temp).build(), androidx.core.content.ContextCompat.getMainExecutor(context), object : androidx.camera.core.ImageCapture.OnImageSavedCallback {
+                            override fun onError(exception: androidx.camera.core.ImageCaptureException) { temp.delete(); busy = false; message = "Capture failed: " + exception.message }
+                            override fun onImageSaved(output: androidx.camera.core.ImageCapture.OutputFileResults) {
+                                val data = try { temp.readBytes() } catch (e: Exception) { busy = false; message = "Capture failed: " + e.message; temp.delete(); return }
+                                temp.delete()
                                 message = runCatching {
                                     val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = 1; inMutable = true; inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888 }
                                     val original = android.graphics.BitmapFactory.decodeByteArray(data, 0, data.size, opts) ?: error("Invalid image")
@@ -980,8 +1000,8 @@ fun EvidenceCapture(job: Job, autoOpen: Boolean = false) {
                                     if (fix != null) context.getSharedPreferences("genlog_location", android.content.Context.MODE_PRIVATE).edit().putString(job.id, coords).apply()
                                     "Photo saved"
                                 }.getOrElse { "Capture failed: " + it.message }
-                                runCatching { source.startPreview() }.onFailure { message = "Photo processing finished; reopen camera to continue: " + it.message; open = false }
                                 busy = false
+                            }
                             })
                         }.onFailure { busy = false; message = "Capture failed: " + it.message }
                     }) { Text("Take photo") }
