@@ -751,6 +751,20 @@ fun EvidenceCapture(job: Job) {
                         "Saved to Pictures/GENLOG"
                     }.getOrElse { "Save failed: " + it.message }
                 }) { Text("Save to phone") }
+                TextButton(onClick = {
+                    message = runCatching {
+                        val shareDir = java.io.File(context.cacheDir, "shared_evidence").apply { mkdirs() }
+                        val copy = java.io.File(shareDir, file.name)
+                        file.copyTo(copy, overwrite = true)
+                        val uri = androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".evidence", copy)
+                        val intent = android.content.Intent(android.content.Intent.ACTION_SEND).setType("image/jpeg")
+                            .putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                            .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        intent.clipData = android.content.ClipData.newRawUri("GENLOG evidence", uri)
+                        context.startActivity(android.content.Intent.createChooser(intent, "Share GENLOG photo"))
+                        "Photo ready to share"
+                    }.getOrElse { "Share failed: " + it.message }
+                }) { Text("Share") }
                 TextButton(onClick = { remove = record }) { Text("Delete", color = Color(0xFFFF8888)) }
             }
         }
@@ -759,6 +773,7 @@ fun EvidenceCapture(job: Job) {
                 TextButton(onClick = {
                     val file = java.io.File(context.filesDir, "evidence/" + job.id + "/" + record.substringAfterLast(" | "))
                     if (!file.exists() || file.delete()) {
+                        java.io.File(file.parentFile, "originals/" + file.name).delete()
                         records = records.filterNot { it == record }
                         prefs.edit().putStringSet(job.id, records.toSet()).apply()
                         message = "Photo deleted"
@@ -846,7 +861,7 @@ fun EvidenceCapture(job: Job) {
                         val coords = fix?.let { "${it.latitude}, ${it.longitude} | accuracy ${it.accuracy} m" } ?: "GPS unavailable"
                         busy = true
                         runCatching {
-                            c?.takePicture(null, null, android.hardware.Camera.PictureCallback { data, source ->
+                            checkNotNull(c).takePicture(null, null, android.hardware.Camera.PictureCallback { data, source ->
                                 message = runCatching {
                                     val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = 2 }
                                     val original = android.graphics.BitmapFactory.decodeByteArray(data, 0, data.size, opts) ?: error("Invalid image")
@@ -892,8 +907,8 @@ fun EvidenceCapture(job: Job) {
                                     if (fix != null) context.getSharedPreferences("genlog_location", android.content.Context.MODE_PRIVATE).edit().putString(job.id, coords).apply()
                                     "Photo saved"
                                 }.getOrElse { "Capture failed: " + it.message }
+                                runCatching { source.startPreview() }.onFailure { message = "Photo processing finished; reopen camera to continue: " + it.message; open = false }
                                 busy = false
-                                runCatching { source.startPreview() }
                             })
                         }.onFailure { busy = false; message = "Capture failed: " + it.message }
                     }) { Text("Take photo") }
