@@ -4,6 +4,9 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.transformable
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
@@ -719,11 +722,75 @@ fun EvidenceCapture(job: Job) {
         }
         Button(onClick = { permission.launch(arrayOf(android.Manifest.permission.CAMERA, android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION)) }) { Text("Open " + stage + " camera") }
         Text("${records.size} evidence photos saved", color = Muted)
+        var inspect by remember(job.id) { mutableStateOf<String?>(null) }
+        var remove by remember(job.id) { mutableStateOf<String?>(null) }
         records.forEach { record ->
             val file = java.io.File(context.filesDir, "evidence/" + job.id + "/" + record.substringAfterLast(" | "))
             val bitmap = remember(record) { android.graphics.BitmapFactory.Options().let { opts -> opts.inSampleSize = 8; android.graphics.BitmapFactory.decodeFile(file.absolutePath, opts) } }
-            if (bitmap != null) Image(bitmap.asImageBitmap(), contentDescription = "Saved evidence", modifier = Modifier.fillMaxWidth().height(140.dp))
+            if (bitmap != null) Image(bitmap.asImageBitmap(), contentDescription = "Inspect saved evidence", modifier = Modifier.fillMaxWidth().height(140.dp).clickable { inspect = record })
             Text(record.substringBeforeLast(" | "), color = Muted, fontSize = 11.sp)
+            Row(Modifier.horizontalScroll(rememberScrollState())) {
+                TextButton(onClick = { inspect = record }) { Text("Inspect") }
+                TextButton(onClick = {
+                    message = runCatching {
+                        val values = android.content.ContentValues().apply {
+                            put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, "GENLOG-" + file.name)
+                            put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                                put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/GENLOG")
+                                put(android.provider.MediaStore.Images.Media.IS_PENDING, 1)
+                            }
+                        }
+                        if (android.os.Build.VERSION.SDK_INT < 29) error("Use Save as on older Android")
+                        val resolver = context.contentResolver
+                        val uri = resolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: error("Cannot create gallery image")
+                        try {
+                            resolver.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out) } } ?: error("Cannot write image")
+                            resolver.update(uri, android.content.ContentValues().apply { put(android.provider.MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
+                        } catch (e: Exception) { resolver.delete(uri, null, null); throw e }
+                        "Saved to Pictures/GENLOG"
+                    }.getOrElse { "Save failed: " + it.message }
+                }) { Text("Save to phone") }
+                TextButton(onClick = { remove = record }) { Text("Delete", color = Color(0xFFFF8888)) }
+            }
+        }
+        remove?.let { record ->
+            AlertDialog(onDismissRequest = { remove = null }, title = { Text("Delete evidence photo?") }, text = { Text("This removes the photo from this job and future reports. Copies saved to your phone remain.") }, confirmButton = {
+                TextButton(onClick = {
+                    val file = java.io.File(context.filesDir, "evidence/" + job.id + "/" + record.substringAfterLast(" | "))
+                    if (!file.exists() || file.delete()) {
+                        records = records.filterNot { it == record }
+                        prefs.edit().putStringSet(job.id, records.toSet()).apply()
+                        message = "Photo deleted"
+                    } else message = "Could not delete photo"
+                    remove = null
+                }) { Text("Delete") }
+            }, dismissButton = { TextButton(onClick = { remove = null }) { Text("Cancel") } })
+        }
+        inspect?.let { record ->
+            androidx.compose.ui.window.Dialog(onDismissRequest = { inspect = null }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+                val file = java.io.File(context.filesDir, "evidence/" + job.id + "/" + record.substringAfterLast(" | "))
+                val image = remember(record) { android.graphics.BitmapFactory.decodeFile(file.absolutePath) }
+                var zoom by remember(record) { mutableStateOf(1f) }
+                var x by remember(record) { mutableStateOf(0f) }
+                var y by remember(record) { mutableStateOf(0f) }
+                val transform = androidx.compose.foundation.gestures.rememberTransformableState { scale, pan, _ ->
+                    zoom = (zoom * scale).coerceIn(1f, 5f)
+                    if (zoom > 1f) { x += pan.x; y += pan.y } else { x = 0f; y = 0f }
+                }
+                Column(Modifier.fillMaxSize().background(Dark).safeDrawingPadding().padding(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Inspect evidence", modifier = Modifier.weight(1f), color = White)
+                        TextButton(onClick = { inspect = null }) { Text("Close") }
+                    }
+                    Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().transformable(transform), contentAlignment = Alignment.Center) {
+                        if (image != null) Image(image.asImageBitmap(), contentDescription = "Full evidence photo", modifier = Modifier.fillMaxSize().graphicsLayer(scaleX = zoom, scaleY = zoom, translationX = x, translationY = y))
+                        else Text("Image unavailable")
+                    }
+                    Text(record.substringBeforeLast(" | "), color = Muted)
+                    TextButton(onClick = { zoom = 1f; x = 0f; y = 0f }) { Text("Reset zoom") }
+                }
+            }
         }
         if (message.isNotBlank()) Text(message, color = White)
     }
