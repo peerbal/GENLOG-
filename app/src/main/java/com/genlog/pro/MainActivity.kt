@@ -832,6 +832,25 @@ fun EvidenceCapture(job: Job, autoOpen: Boolean = false) {
             var tick by remember { mutableStateOf(java.time.ZonedDateTime.now()) }
             LaunchedEffect(Unit) { while (true) { tick = java.time.ZonedDateTime.now(); kotlinx.coroutines.delay(1000) } }
             var point by remember { mutableStateOf<android.location.Location?>(null) }
+            var address by remember { mutableStateOf("") }
+            var addressFix by remember { mutableStateOf<android.location.Location?>(null) }
+            var note by remember { mutableStateOf("") }
+            var showAltitude by remember { mutableStateOf(true) }
+            var showAddress by remember { mutableStateOf(true) }
+            LaunchedEffect(Unit) {
+                while (true) {
+                    val fix = point
+                    if (fix != null && (addressFix == null || fix.distanceTo(addressFix!!) > 50f)) {
+                        address = ""
+                        val resolved = withContext(Dispatchers.IO) {
+                            runCatching { android.location.Geocoder(context, java.util.Locale.getDefault()).getFromLocation(fix.latitude, fix.longitude, 1)?.firstOrNull()?.getAddressLine(0).orEmpty() }.getOrDefault("")
+                        }
+                        address = resolved
+                        addressFix = fix
+                    }
+                    kotlinx.coroutines.delay(5000)
+                }
+            }
             val manager = context.getSystemService(android.content.Context.LOCATION_SERVICE) as android.location.LocationManager
             DisposableEffect(Unit) {
                 val listener = object : android.location.LocationListener {
@@ -875,6 +894,17 @@ fun EvidenceCapture(job: Job, autoOpen: Boolean = false) {
                     }
                 }, modifier = Modifier.weight(1f).fillMaxWidth())
                 Text(if (point == null) "Waiting for GPS / location permission" else "GPS accuracy: ${point?.accuracy} m", color = White)
+                Text(address.ifBlank { "Street address unavailable" }, color = Muted, maxLines = 2)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(selected = showAddress, onClick = { showAddress = !showAddress }, label = { Text("Address") })
+                    FilterChip(selected = showAltitude, onClick = { showAltitude = !showAltitude }, label = { Text("Altitude") })
+                    TextButton(enabled = point != null, onClick = {
+                        point?.let { fix ->
+                            runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("geo:${fix.latitude},${fix.longitude}?q=${fix.latitude},${fix.longitude}"))) }.onFailure { message = "No map app available" }
+                        }
+                    }) { Text("Map") }
+                }
+                OutlinedTextField(note, { note = it }, label = { Text("Photo note") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Text("${records.size} photos saved", color = Emerald)
                 if (message.isNotBlank()) Text(message, color = White)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -900,7 +930,7 @@ fun EvidenceCapture(job: Job, autoOpen: Boolean = false) {
                                     val navy = android.graphics.Color.argb(220, 7, 16, 25)
                                     val left = size
                                     val bottom = marked.height - size
-                                    val top = bottom - size * 12
+                                    val top = bottom - size * 14
                                     paint.color = navy
                                     canvas.drawRoundRect(left, top, marked.width - size, bottom, size / 2, size / 2, paint)
                                     fun line(value: String, y: Float, font: Float, color: Int, bold: Boolean = false) {
@@ -917,9 +947,11 @@ fun EvidenceCapture(job: Job, autoOpen: Boolean = false) {
                                     line(now.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss")), top + size * 5.4f, size * 2.2f, green, true)
                                     line(now.format(java.time.format.DateTimeFormatter.ofPattern("EEE, dd MMM yyyy XXX")), top + size * 6.6f, size, android.graphics.Color.WHITE)
                                     line(coords, top + size * 7.8f, size * 0.85f, android.graphics.Color.WHITE)
-                                    line(fix?.takeIf { it.hasAltitude() }?.let { "GPS altitude: " + String.format(java.util.Locale.US, "%.0f m", it.altitude) } ?: "Altitude unavailable", top + size * 8.9f, size * 0.85f, android.graphics.Color.WHITE)
+                                    if (showAltitude) line(fix?.takeIf { it.hasAltitude() }?.let { "GPS altitude: " + String.format(java.util.Locale.US, "%.0f m", it.altitude) } ?: "Altitude unavailable", top + size * 8.9f, size * 0.85f, android.graphics.Color.WHITE)
                                     line(stage + "  |  " + job.title, top + size * 10f, size, green, true)
                                     line("Technician: " + technician.ifBlank { "Not assigned" } + "  |  ID " + id.take(8), top + size * 11.2f, size * 0.8f, android.graphics.Color.WHITE)
+                                    if (showAddress) line(if (fix != null && addressFix?.let { fix.distanceTo(it) <= 50f } == true) address.ifBlank { "Address unavailable" } else "Address unavailable", top + size * 12.3f, size * 0.8f, android.graphics.Color.WHITE)
+                                    if (note.isNotBlank()) line(note, top + size * 13.4f, size * 0.8f, android.graphics.Color.WHITE)
                                     val dir = java.io.File(context.filesDir, "evidence/" + job.id).apply { mkdirs() }
                                     val originals = java.io.File(dir, "originals").apply { mkdirs() }
                                     java.io.File(originals, stage + "-" + id + ".jpg").writeBytes(data)
