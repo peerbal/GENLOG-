@@ -836,6 +836,12 @@ fun EvidenceCapture(job: Job, autoOpen: Boolean = false) {
             var addressFix by remember { mutableStateOf<android.location.Location?>(null) }
             var note by remember { mutableStateOf("") }
             var showAltitude by remember { mutableStateOf(true) }
+            val watermarkPrefs = context.getSharedPreferences("genlog_watermark", android.content.Context.MODE_PRIVATE)
+            var topPosition by remember { mutableStateOf(watermarkPrefs.getBoolean("top", false)) }
+            var opacity by remember { mutableStateOf(watermarkPrefs.getFloat("opacity", 0.86f)) }
+            var fontScale by remember { mutableStateOf(watermarkPrefs.getFloat("scale", 1f)) }
+            var accent by remember { mutableStateOf(watermarkPrefs.getString("accent", "Green") ?: "Green") }
+            var customize by remember { mutableStateOf(false) }
             var showAddress by remember { mutableStateOf(true) }
             LaunchedEffect(Unit) {
                 while (true) {
@@ -906,6 +912,15 @@ fun EvidenceCapture(job: Job, autoOpen: Boolean = false) {
                         }
                     }) { Text("Map") }
                 }
+                TextButton(onClick = { customize = true }) { Text("Customize watermark") }
+                if (customize) AlertDialog(onDismissRequest = { customize = false }, title = { Text("Watermark style") }, text = {
+                    Column {
+                        Row { Text("Position: " + if (topPosition) "Top" else "Bottom"); Switch(checked = topPosition, onCheckedChange = { topPosition = it }) }
+                        Text("Background opacity"); Slider(value = opacity, onValueChange = { opacity = it }, valueRange = 0f..1f)
+                        Text("Text size"); Slider(value = fontScale, onValueChange = { fontScale = it }, valueRange = 0.65f..1.2f)
+                        Row { listOf("Green", "White", "Amber").forEach { c -> FilterChip(selected = accent == c, onClick = { accent = c }, label = { Text(c) }) } }
+                    }
+                }, confirmButton = { TextButton(onClick = { watermarkPrefs.edit().putBoolean("top", topPosition).putFloat("opacity", opacity).putFloat("scale", fontScale).putString("accent", accent).apply(); customize = false }) { Text("Save style") } })
                 OutlinedTextField(note, { note = it }, label = { Text("Photo note") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Text("${records.size} photos saved", color = Emerald)
                 if (message.isNotBlank()) Text(message, color = White)
@@ -924,15 +939,15 @@ fun EvidenceCapture(job: Job, autoOpen: Boolean = false) {
                                     val marked = original
                                     val canvas = android.graphics.Canvas(marked)
                                     val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-                                    val size = minOf(marked.width / 43f, marked.height / 15f)
+                                    val size = minOf(marked.width / 43f, marked.height / 18f) * fontScale
                                     val id = UUID.randomUUID().toString()
                                     val technician = context.getSharedPreferences("genlog_teams", android.content.Context.MODE_PRIVATE).getString(job.id + "_technician", "").orEmpty()
                                     val company = context.getSharedPreferences("genlog_brand", android.content.Context.MODE_PRIVATE).getString("company", "").orEmpty()
-                                    val green = android.graphics.Color.rgb(32, 239, 131)
-                                    val navy = android.graphics.Color.argb(220, 7, 16, 25)
+                                    val green = when (accent) { "White" -> android.graphics.Color.WHITE; "Amber" -> android.graphics.Color.rgb(255, 193, 7); else -> android.graphics.Color.rgb(32, 239, 131) }
+                                    val navy = android.graphics.Color.argb((opacity * 255).toInt(), 7, 16, 25)
                                     val left = size
-                                    val bottom = marked.height - size
-                                    val top = bottom - size * 14
+                                    val top = if (topPosition) size else marked.height - size * 15
+                                    val bottom = top + size * 14
                                     paint.color = navy
                                     canvas.drawRoundRect(left, top, marked.width - size, bottom, size / 2, size / 2, paint)
                                     fun line(value: String, y: Float, font: Float, color: Int, bold: Boolean = false) {
