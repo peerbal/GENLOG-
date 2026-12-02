@@ -997,27 +997,29 @@ fun JobCosting(job: Job) {
     var rate by remember(job.id) { mutableStateOf(prefs.getString(job.id + "_rate", "") ?: "") }
     var materials by remember(job.id) { mutableStateOf(prefs.getString(job.id + "_materials", "") ?: "") }
     var travel by remember(job.id) { mutableStateOf(prefs.getString(job.id + "_travel", "") ?: "") }
-    val values = listOf(hours, rate, materials, travel).map { if (it.isBlank()) 0.0 else it.toDoubleOrNull() }
+    var estimateSaved by remember(job.id) { mutableStateOf(false) }
+    val values = listOf(hours, rate, materials, travel).map { if (it.isBlank()) 0.0 else it.trim().replace(',', '.').toDoubleOrNull() }
     val valid = values.all { it != null && it.isFinite() && it >= 0 }
     val total = if (valid) (values[0] ?: 0.0) * (values[1] ?: 0.0) + (values[2] ?: 0.0) + (values[3] ?: 0.0) else 0.0
     Card(colors = CardDefaults.cardColors(containerColor = Panel2)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("JOB PROFIT ESTIMATE", color = Emerald, fontWeight = FontWeight.Bold)
-            OutlinedTextField(revenue, { revenue = it }, label = { Text("Customer charge / revenue (ZAR)") }, modifier = Modifier.fillMaxWidth())
-            val income = revenue.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }
+            OutlinedTextField(revenue, { revenue = it; estimateSaved = false }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), label = { Text("Customer charge / revenue (ZAR)") }, modifier = Modifier.fillMaxWidth())
+            val income = revenue.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }
             if (valid && total.isFinite() && income != null) {
                 Text("Estimated profit: R " + String.format(java.util.Locale.US, "%,.2f", income - total), color = if (income >= total) Green else Color.Red, fontWeight = FontWeight.Bold)
                 Text(if (income > 0) "Profit margin: " + String.format(java.util.Locale.US, "%.1f%%", (income-total)/income*100) else "Profit margin: not applicable", color = White)
             }
-            OutlinedTextField(hours, { hours = it }, label = { Text("Labour hours") }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(rate, { rate = it }, label = { Text("Hourly rate (ZAR)") }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(materials, { materials = it }, label = { Text("Materials (ZAR)") }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(travel, { travel = it }, label = { Text("Travel and other costs (ZAR)") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(hours, { hours = it; estimateSaved = false }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), label = { Text("Labour hours") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(rate, { rate = it; estimateSaved = false }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), label = { Text("Hourly rate (ZAR)") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(materials, { materials = it; estimateSaved = false }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), label = { Text("Materials (ZAR)") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(travel, { travel = it; estimateSaved = false }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), label = { Text("Travel and other costs (ZAR)") }, modifier = Modifier.fillMaxWidth())
             Text(if (valid && total.isFinite()) "R " + String.format(java.util.Locale.US, "%,.2f", total) else "Enter valid non-negative amounts", color = Emerald, fontSize = 24.sp, fontWeight = FontWeight.Bold)
             Text("Estimate only • excludes tax unless included in entered costs", color = Muted, fontSize = 11.sp)
             OutlinedButton(enabled = valid && total.isFinite() && income != null, onClick = {
                 prefs.edit().putString(job.id + "_revenue", revenue).putString(job.id + "_hours", hours).putString(job.id + "_rate", rate).putString(job.id + "_materials", materials).putString(job.id + "_travel", travel).apply()
-            }) { Text("Save estimate") }
+                estimateSaved = true
+            }) { Text(if (estimateSaved) "Estimate saved" else "Save estimate") }
         }
     }
 }
@@ -1026,7 +1028,7 @@ fun JobCosting(job: Job) {
 fun BusinessOverview(jobs: List<Job>) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = context.getSharedPreferences("genlog_costing", android.content.Context.MODE_PRIVATE)
-    fun amount(id: String, field: String): Double = prefs.getString(id + "_" + field, "")?.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 } ?: 0.0
+    fun amount(id: String, field: String): Double = prefs.getString(id + "_" + field, "")?.trim()?.replace(',', '.')?.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 } ?: 0.0
     val estimated = jobs.sumOf { job -> amount(job.id, "hours") * amount(job.id, "rate") + amount(job.id, "materials") + amount(job.id, "travel") }
     val completed = jobs.count { it.status == "Completed" }
     val ratio = if (jobs.isEmpty()) 0f else completed.toFloat() / jobs.size
@@ -1151,12 +1153,20 @@ fun TeamAssignment(job: Job) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = context.getSharedPreferences("genlog_teams", android.content.Context.MODE_PRIVATE)
     var technician by remember(job.id) { mutableStateOf(prefs.getString(job.id + "_technician", "") ?: "") }
+    var trade by remember(job.id) { mutableStateOf(prefs.getString(job.id + "_trade", "General technician") ?: "General technician") }
+    var tradeMenu by remember(job.id) { mutableStateOf(false) }
     var priority by remember(job.id) { mutableStateOf(prefs.getString(job.id + "_priority", "Normal") ?: "Normal") }
     var saved by remember(job.id) { mutableStateOf(false) }
     Card(colors = CardDefaults.cardColors(containerColor = Panel2)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("TEAM ASSIGNMENT", color = Emerald, fontWeight = FontWeight.Bold)
             OutlinedTextField(technician, { technician = it; saved = false }, label = { Text("Assigned technician") }, modifier = Modifier.fillMaxWidth())
+            Box(Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = { tradeMenu = true }, modifier = Modifier.fillMaxWidth()) { Text(trade, modifier = Modifier.weight(1f)); Icon(Icons.Default.ArrowDropDown, null) }
+                DropdownMenu(expanded = tradeMenu, onDismissRequest = { tradeMenu = false }) {
+                    listOf("General technician", "Generator technician", "Electrician", "Mechanic", "Welder", "Plumber", "HVAC / refrigeration", "Industrial maintenance", "Other").forEach { option -> DropdownMenuItem(text = { Text(option) }, onClick = { trade = option; tradeMenu = false; saved = false }) }
+                }
+            }
             Text("Job priority", color = Muted)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("Normal", "High", "Urgent").forEach { level ->
@@ -1164,7 +1174,7 @@ fun TeamAssignment(job: Job) {
                 }
             }
             OutlinedButton(onClick = {
-                prefs.edit().putString(job.id + "_technician", technician.trim()).putString(job.id + "_priority", priority).apply()
+                prefs.edit().putString(job.id + "_technician", technician.trim()).putString(job.id + "_priority", priority).putString(job.id + "_trade", trade).apply()
                 saved = true
             }) { Text(if (saved) "Assignment saved" else "Save assignment") }
             Text("Local assignment only. Team account synchronisation is not connected.", color = Muted, fontSize = 11.sp)
