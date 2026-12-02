@@ -68,6 +68,10 @@ class MainActivity : ComponentActivity() {
                         Box(Modifier.weight(1f).fillMaxWidth()) {
                         when (page) {
                             "welcome" -> WelcomeScreen { page = "home" }
+                            "camera" -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)) {
+                                PageHeader("GENLOG Camera", "QUICK CAPTURE", { page = "home" })
+                                EvidenceCapture(Job("quick-camera", "Quick capture", "", "", "", "In Progress"), autoOpen = true)
+                            }
                             "home" -> Home(jobs, { page = "new" }, { page = "jobs" }, { page = "ai" }, openModule = { page = it })
                             "new" -> {
                                 var title by remember { mutableStateOf("") }
@@ -286,7 +290,8 @@ fun Home(
                 Triple("New job", Icons.Default.Add, "new"),
                 Triple("Jobs", Icons.Default.Build, "jobs"),
                 Triple("Assets", Icons.Default.Inventory2, "assets"),
-                Triple("Evidence", Icons.Default.CameraAlt, "evidence"),
+                Triple("Camera", Icons.Default.CameraAlt, "camera"),
+                Triple("Evidence", Icons.Default.PhotoLibrary, "evidence"),
                 Triple("Parts", Icons.Default.Inventory2, "inventory"),
                 Triple("Reports", Icons.Default.Article, "reports"),
                 Triple("Maintenance", Icons.Default.CheckCircle, "maintenance"),
@@ -712,7 +717,7 @@ fun ReportExport(job: Job) {
 }
 
 @Composable
-fun EvidenceCapture(job: Job) {
+fun EvidenceCapture(job: Job, autoOpen: Boolean = false) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = context.getSharedPreferences("genlog_evidence", android.content.Context.MODE_PRIVATE)
     val stages = listOf("Arrival", "Before", "During", "After", "Parts", "Departure")
@@ -724,6 +729,7 @@ fun EvidenceCapture(job: Job) {
         open = grants[android.Manifest.permission.CAMERA] == true || context.checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED
         if (!open) message = "Camera permission denied"
     }
+    LaunchedEffect(autoOpen) { if (autoOpen) permission.launch(arrayOf(android.Manifest.permission.CAMERA, android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION)) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("PHOTO EVIDENCE", color = Emerald, fontWeight = FontWeight.Bold)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -822,6 +828,9 @@ fun EvidenceCapture(job: Job) {
         androidx.compose.ui.window.Dialog(onDismissRequest = { open = false }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
             var camera by remember { mutableStateOf<android.hardware.Camera?>(null) }
             var busy by remember { mutableStateOf(false) }
+            var flash by remember { mutableStateOf(false) }
+            var tick by remember { mutableStateOf(java.time.ZonedDateTime.now()) }
+            LaunchedEffect(Unit) { while (true) { tick = java.time.ZonedDateTime.now(); kotlinx.coroutines.delay(1000) } }
             var point by remember { mutableStateOf<android.location.Location?>(null) }
             val manager = context.getSystemService(android.content.Context.LOCATION_SERVICE) as android.location.LocationManager
             DisposableEffect(Unit) {
@@ -838,6 +847,12 @@ fun EvidenceCapture(job: Job) {
             }
             Column(Modifier.fillMaxSize().background(Dark).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("GENLOG CAMERA | " + stage, color = Emerald, fontWeight = FontWeight.Bold)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) { stages.forEach { option -> FilterChip(selected = stage == option, enabled = !busy, onClick = { stage = option }, label = { Text(option) }) } }
+                Text(tick.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss  •  dd MMM yyyy")), color = White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text(point?.let { String.format(java.util.Locale.US, "%.6f, %.6f", it.latitude, it.longitude) } ?: "GPS unavailable", color = Muted)
+                OutlinedButton(enabled = !busy && camera != null, onClick = {
+                    runCatching { val c = checkNotNull(camera); val p = c.parameters; val mode = if (flash) android.hardware.Camera.Parameters.FLASH_MODE_OFF else android.hardware.Camera.Parameters.FLASH_MODE_TORCH; check(p.supportedFlashModes?.contains(mode) == true) { "Flash unavailable" }; p.flashMode = mode; c.parameters = p; flash = !flash }.onFailure { message = it.message ?: "Flash unavailable" }
+                }) { Text(if (flash) "Torch on" else "Torch off") }
                 androidx.compose.ui.viewinterop.AndroidView(factory = { ctx ->
                     android.view.SurfaceView(ctx).apply {
                         holder.addCallback(object : android.view.SurfaceHolder.Callback {
@@ -877,7 +892,7 @@ fun EvidenceCapture(job: Job) {
                                     val marked = original.copy(android.graphics.Bitmap.Config.ARGB_8888, true)
                                     val canvas = android.graphics.Canvas(marked)
                                     val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-                                    val size = marked.width / 43f
+                                    val size = minOf(marked.width / 43f, marked.height / 15f)
                                     val id = UUID.randomUUID().toString()
                                     val technician = context.getSharedPreferences("genlog_teams", android.content.Context.MODE_PRIVATE).getString(job.id + "_technician", "").orEmpty()
                                     val company = context.getSharedPreferences("genlog_brand", android.content.Context.MODE_PRIVATE).getString("company", "").orEmpty()
@@ -903,7 +918,7 @@ fun EvidenceCapture(job: Job) {
                                     line(now.format(java.time.format.DateTimeFormatter.ofPattern("EEE, dd MMM yyyy XXX")), top + size * 6.6f, size, android.graphics.Color.WHITE)
                                     line(coords, top + size * 7.8f, size * 0.85f, android.graphics.Color.WHITE)
                                     line(fix?.takeIf { it.hasAltitude() }?.let { "GPS altitude: " + String.format(java.util.Locale.US, "%.0f m", it.altitude) } ?: "Altitude unavailable", top + size * 8.9f, size * 0.85f, android.graphics.Color.WHITE)
-                                    line(stage + "  |  Job " + job.id.take(8).uppercase(), top + size * 10f, size, green, true)
+                                    line(stage + "  |  " + job.title, top + size * 10f, size, green, true)
                                     line("Technician: " + technician.ifBlank { "Not assigned" } + "  |  ID " + id.take(8), top + size * 11.2f, size * 0.8f, android.graphics.Color.WHITE)
                                     val dir = java.io.File(context.filesDir, "evidence/" + job.id).apply { mkdirs() }
                                     val originals = java.io.File(dir, "originals").apply { mkdirs() }
