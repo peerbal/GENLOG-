@@ -31,10 +31,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-private val Dark = Color(0xFF0D1424)
-private val Panel = Color(0xFF182337)
-private val Panel2 = Color(0xFF202D43)
-private val Emerald = Color(0xFF8AB4FF)
+private val Dark = Color(0xFF080F1D)
+private val Panel = Color(0xFF121E30)
+private val Panel2 = Color(0xFF19283C)
+private val Emerald = Color(0xFF56DCC3)
 private val White = Color(0xFFF5F7FC)
 private val Muted = Color(0xFFB0BED1)
 private val Green = Color(0xFF54C9A0)
@@ -157,7 +157,7 @@ class MainActivity : ComponentActivity() {
                         }
                         if (page != "welcome") NavigationBar(containerColor = Panel, contentColor = White) {
                             listOf(Triple("home", "Home", Icons.Default.Home), Triple("jobs", "Jobs", Icons.Default.Build), Triple("more", "More", Icons.Default.MoreHoriz), Triple("assets", "Assets", Icons.Default.Inventory2)).forEach { tab ->
-                                NavigationBarItem(selected = page == tab.first || (page == "new" && tab.first == "jobs"), onClick = { page = tab.first }, icon = { Icon(tab.third, contentDescription = tab.second) }, label = { Text(tab.second) }, colors = NavigationBarItemDefaults.colors(selectedIconColor = Emerald, selectedTextColor = Emerald, indicatorColor = Color(0xFF304C78), unselectedIconColor = Muted, unselectedTextColor = Muted))
+                                NavigationBarItem(selected = page == tab.first || (page == "new" && tab.first == "jobs"), onClick = { page = tab.first }, icon = { Icon(tab.third, contentDescription = tab.second) }, label = { Text(tab.second) }, colors = NavigationBarItemDefaults.colors(selectedIconColor = Emerald, selectedTextColor = Emerald, indicatorColor = Color(0xFF204C50), unselectedIconColor = Muted, unselectedTextColor = Muted))
                             }
                         }
                     }
@@ -273,10 +273,10 @@ fun Home(
 
         item {
             Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
-                Column(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(Color(0xFF244A83), Color(0xFF263451)))).padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(Color(0xFF145B62), Color(0xFF152B43)))).padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("FIELD OPERATIONS", color = Color(0xFFC5D9FF), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                    Text("Ready for the next job?", color = White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                    Text("Capture work, track equipment and create professional reports.", color = White, fontSize = 13.sp)
+                    Text("Command your fieldwork", color = White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                    Text("Jobs, verified field evidence and professional service reports in one workspace.", color = White, fontSize = 13.sp)
                     Button(onClick = newJob, colors = ButtonDefaults.buttonColors(containerColor = White, contentColor = Dark)) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("Create job") }
                 }
             }
@@ -291,7 +291,7 @@ fun Home(
                 Triple("Reports", Icons.Default.Article, "reports"),
                 Triple("Maintenance", Icons.Default.CheckCircle, "maintenance"),
                 Triple("Workforce", Icons.Default.Person, "workforce"),
-                Triple("More", Icons.Default.MoreHoriz, "more")
+                Triple("Finance", Icons.Default.Assessment, "finance")
             )
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 shortcuts.chunked(3).forEach { group ->
@@ -299,7 +299,7 @@ fun Home(
                         group.forEach { shortcut ->
                             Card(onClick = { openModule(shortcut.third) }, modifier = Modifier.weight(1f).height(94.dp), colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, Color(0xFF35445C))) {
                                 Column(Modifier.fillMaxSize().padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                                    Surface(color = Color(0xFF304564), shape = RoundedCornerShape(12.dp)) { Icon(shortcut.second, null, tint = Emerald, modifier = Modifier.padding(9.dp).size(23.dp)) }
+                                    Surface(color = Color(0xFF20464C), shape = RoundedCornerShape(12.dp)) { Icon(shortcut.second, null, tint = Emerald, modifier = Modifier.padding(9.dp).size(23.dp)) }
                                     Spacer(Modifier.height(7.dp))
                                     Text(shortcut.first, color = White, fontSize = 12.sp)
                                 }
@@ -1330,14 +1330,14 @@ fun LocalRegister(title: String, fields: List<String>, back: () -> Unit) {
 @Composable
 fun WelcomeScreen(onEnter: () -> Unit) {
     Column(
-        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF203A60), Dark, Dark))).verticalScroll(rememberScrollState()).padding(28.dp),
+        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF16434B), Dark, Dark))).verticalScroll(rememberScrollState()).padding(28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         Spacer(Modifier.height(48.dp))
         Image(painter = androidx.compose.ui.res.painterResource(R.drawable.genlog_brand), contentDescription = "GENLOG PRO logo", modifier = Modifier.size(148.dp))
         Spacer(Modifier.height(24.dp))
-        Text("GENLOG PRO", color = White, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
+        Text("GENLOG PRO", color = White, fontSize = 30.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
         Text("FIELD INTELLIGENCE", color = Emerald, fontSize = 12.sp, letterSpacing = 3.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(40.dp))
         Text("Built for the real world.", color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
