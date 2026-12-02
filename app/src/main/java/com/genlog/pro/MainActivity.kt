@@ -660,11 +660,19 @@ fun ReportExport(job: Job) {
                         fun escape(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
                         entry("[Content_Types].xml", """<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>""")
                         entry("_rels/.rels", """<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>""")
-                        val lines = listOf("GENLOG PRO | SERVICE REPORT", "Job: " + job.title, "Reference: " + job.id, "Date: " + job.date, "Customer: " + job.customer, "Equipment: " + job.equipment, "Status: " + job.status, "Location: " + (context.getSharedPreferences("genlog_location", android.content.Context.MODE_PRIVATE).getString(job.id, "Not captured") ?: "Not captured"), "Work description", job.description, "Parts and materials", job.parts, "Next service due: " + maintenanceInterval(context, job), "Maintenance requirements", context.getSharedPreferences("genlog_maintenance", android.content.Context.MODE_PRIVATE).getString(job.id + "_notes", "").orEmpty())
+                        val team = context.getSharedPreferences("genlog_teams", android.content.Context.MODE_PRIVATE)
+                        val approval = context.getSharedPreferences("genlog_approval", android.content.Context.MODE_PRIVATE)
+                        val lines = listOf("GENLOG PRO | SERVICE REPORT", "Technician: " + team.getString(job.id + "_technician", "Not assigned"), "Trade: " + team.getString(job.id + "_trade", "General technician"), "Customer approval: " + approval.getString(job.id + "_name", "Not recorded"), "Approval time: " + approval.getString(job.id + "_time", "Not recorded"), "Customer comments: " + approval.getString(job.id + "_notes", ""), "Job: " + job.title, "Reference: " + job.id, "Date: " + job.date, "Customer: " + job.customer, "Equipment: " + job.equipment, "Status: " + job.status, "Location: " + (context.getSharedPreferences("genlog_location", android.content.Context.MODE_PRIVATE).getString(job.id, "Not captured") ?: "Not captured"), "Work description", job.description, "Parts and materials", job.parts, "Next service due: " + maintenanceInterval(context, job), "Maintenance requirements", context.getSharedPreferences("genlog_maintenance", android.content.Context.MODE_PRIVATE).getString(job.id + "_notes", "").orEmpty())
                         var body = lines.flatMap { it.lines() }.joinToString("") { "<w:p><w:r><w:t xml:space=\"preserve\">" + escape(it) + "</w:t></w:r></w:p>" }
-                        val photos = java.io.File(context.filesDir, "evidence/" + job.id).listFiles()?.filter { it.isFile && it.extension == "jpg" }?.sortedBy { it.name } ?: emptyList()
+                        val photos = java.io.File(context.filesDir, "evidence/" + job.id).listFiles()?.filter { it.isFile && it.extension == "jpg" }?.sortedWith(compareBy<java.io.File> { listOf("Arrival", "Before", "During", "After", "Parts", "Departure").indexOf(it.name.substringBefore("-")).let { n -> if (n < 0) 99 else n } }.thenBy { it.lastModified() }) ?: emptyList()
                         val rels = StringBuilder()
+                        var previousStage = ""
                         photos.forEachIndexed { index, photo ->
+                            val stage = photo.name.substringBefore("-")
+                            if (stage != previousStage) {
+                                body += "<w:p><w:r><w:rPr><w:b/><w:sz w:val=\"30\"/></w:rPr><w:t>" + escape(stage.uppercase() + " EVIDENCE") + "</w:t></w:r></w:p>"
+                                previousStage = stage
+                            }
                             val id = index + 1
                             val name = "photo" + id + ".jpg"
                             zip.putNextEntry(java.util.zip.ZipEntry("word/media/" + name))
@@ -673,8 +681,9 @@ fun ReportExport(job: Job) {
                             rels.append("""<Relationship Id="rId$id" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/$name"/>""")
                             val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
                             android.graphics.BitmapFactory.decodeFile(photo.absolutePath, opts)
-                            val width = 4572000L
-                            val height = (width * opts.outHeight.coerceAtLeast(1) / opts.outWidth.coerceAtLeast(1)).coerceAtMost(5486400L)
+                            val ratio = opts.outHeight.coerceAtLeast(1).toDouble() / opts.outWidth.coerceAtLeast(1)
+                            val width = minOf(4572000L, (5486400L / ratio).toLong()).coerceAtLeast(1L)
+                            val height = (width * ratio).toLong().coerceAtLeast(1L)
                             body += "<w:p><w:r><w:t>" + escape(context.getSharedPreferences("genlog_evidence", android.content.Context.MODE_PRIVATE).getStringSet(job.id, emptySet<String>())?.firstOrNull { it.endsWith(" | " + photo.name) }?.substringBeforeLast(" | ") ?: photo.nameWithoutExtension) + "</w:t></w:r></w:p>"
                             body += """<w:p><w:r><w:drawing><wp:inline><wp:extent cx="$width" cy="$height"/><wp:docPr id="$id" name="Evidence $id"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="$id" name="$name"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rId$id"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="$width" cy="$height"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>"""
                         }
