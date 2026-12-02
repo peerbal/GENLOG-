@@ -156,7 +156,7 @@ class MainActivity : ComponentActivity() {
                         }
                         }
                         if (page != "welcome") NavigationBar(containerColor = Panel, contentColor = White) {
-                            listOf(Triple("home", "Home", Icons.Default.Home), Triple("jobs", "Jobs", Icons.Default.Build), Triple("ai", "AI", Icons.Default.Psychology), Triple("assets", "Assets", Icons.Default.Inventory2)).forEach { tab ->
+                            listOf(Triple("home", "Home", Icons.Default.Home), Triple("jobs", "Jobs", Icons.Default.Build), Triple("more", "More", Icons.Default.MoreHoriz), Triple("assets", "Assets", Icons.Default.Inventory2)).forEach { tab ->
                                 NavigationBarItem(selected = page == tab.first || (page == "new" && tab.first == "jobs"), onClick = { page = tab.first }, icon = { Icon(tab.third, contentDescription = tab.second) }, label = { Text(tab.second) }, colors = NavigationBarItemDefaults.colors(selectedIconColor = Emerald, selectedTextColor = Emerald, indicatorColor = Color(0xFF304C78), unselectedIconColor = Muted, unselectedTextColor = Muted))
                             }
                         }
@@ -367,11 +367,11 @@ fun Home(
 
         item {
             WorkspaceCard(
-                "NEXUS assistant",
-                "Structured technical troubleshooting",
+                "Business operations",
+                "Customers, suppliers, projects and finance",
                 Icons.Default.Psychology,
                 "02",
-                openAI
+                { openModule("more") }
             )
         }
 
@@ -939,31 +939,46 @@ fun LocationCapture(job: Job) {
         onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
     var message by remember { mutableStateOf("") }
-    fun capture() {
+    var requestId by remember(job.id) { mutableStateOf(0) }
+    var locating by remember(job.id) { mutableStateOf(false) }
+    fun capture() { locating = true; message = "Requesting location..."; requestId++ }
+    LaunchedEffect(requestId) {
+        if (requestId == 0) return@LaunchedEffect
         val manager = context.getSystemService(android.content.Context.LOCATION_SERVICE) as android.location.LocationManager
-        message = "Requesting location..."
-        runCatching {
-            val provider = if (context.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED && manager.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER)) android.location.LocationManager.GPS_PROVIDER else android.location.LocationManager.NETWORK_PROVIDER
-            @Suppress("DEPRECATION")
-            manager.requestSingleUpdate(provider, object : android.location.LocationListener {
-                override fun onLocationChanged(point: android.location.Location) {
-                    location = "${point.latitude}, ${point.longitude} | accuracy ${point.accuracy} m | ${java.time.Instant.ofEpochMilli(point.time)}"
-                    prefs.edit().putString(job.id, location).apply()
-                    message = "Location saved"
+        val listener = object : android.location.LocationListener {
+            override fun onLocationChanged(point: android.location.Location) {
+                if (!locating) return
+                location = "${point.latitude}, ${point.longitude} | accuracy ${point.accuracy} m | ${java.time.Instant.ofEpochMilli(point.time)}"
+                prefs.edit().putString(job.id, location).apply()
+                message = "Location saved"
+                locating = false
+            }
+            override fun onProviderEnabled(provider: String) {}
+            override fun onProviderDisabled(provider: String) {}
+            override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
+        }
+        try {
+            val providers = listOf(android.location.LocationManager.GPS_PROVIDER, android.location.LocationManager.NETWORK_PROVIDER).filter { provider ->
+                runCatching { manager.isProviderEnabled(provider) && (provider != android.location.LocationManager.GPS_PROVIDER || context.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED) }.getOrDefault(false)
+            }
+            if (providers.isEmpty()) { message = "Enable location services and retry"; locating = false }
+            else {
+                val registered = providers.count { provider -> runCatching { manager.requestLocationUpdates(provider, 1000L, 0f, listener, android.os.Looper.getMainLooper()) }.isSuccess }
+                if (registered == 0) { message = "Location permission or provider unavailable"; locating = false }
+                else {
+                    repeat(30) { if (locating) kotlinx.coroutines.delay(1000) }
+                    if (locating) { message = "No GPS fix yet. Move outdoors and retry."; locating = false }
                 }
-                override fun onProviderEnabled(provider: String) {}
-                override fun onProviderDisabled(provider: String) { message = "Location provider disabled" }
-                override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
-            }, android.os.Looper.getMainLooper())
-        }.onFailure { message = "Location unavailable: " + it.message }
+            }
+        } finally { runCatching { manager.removeUpdates(listener) } }
     }
     val permission = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) { grants ->
         if (grants.values.any { it }) capture() else message = "Location permission denied"
     }
-    OutlinedButton(onClick = {
+    OutlinedButton(enabled = !locating, onClick = {
         if (context.checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED || context.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED) capture()
         else permission.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION))
-    }) { Text("Capture job location") }
+    }) { Text(if (locating) "Locating..." else "Capture job location") }
     if (location.isNotBlank()) {
         Text(location, color = Muted, fontSize = 12.sp)
         OutlinedButton(onClick = {
